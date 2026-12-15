@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 48 48] /Resources << /ColorSpace << /Cs1 /DeviceRGB >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 306 >>
+stream
+q 0 0 48 48 re W n 3.4 w 1 J 1 j /Cs1 CS 0.3372549 0.3803922
+0.9411765 SC q 1 0 0 -1 0 48 cm 32 17 m 32 21.41828 28.41828 25 24 25 c 19.58172
+25 16 21.41828 16 17 c 16 12.58172 19.58172 9 24 9 c 28.41828 9 32 12.58172
+32 17 c h S Q q 1 0 0 -1 0 48 cm 8 41 m 9.5 33 16 29 24 29 c 32 29 38.5 33
+40 41 c S Q Q
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+trailer
+<< /Size 5 /Root 1 0 R >>
+startxref
+608
+%%EOF

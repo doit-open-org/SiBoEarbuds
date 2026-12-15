@@ -1,0 +1,369 @@
+import Combine
+import Foundation
+import Network
+import UIKit
+
+@MainActor protocol VoiceLink: AnyObject {
+  var dataLimit: Int { get }
+  var notificationHandlers: [UInt8: (Data) -> Void] { get set }
+  var mediaSink: ((Data) -> Bool)? { get set }
+  func request(_ cmd: V3.Command, _ body: Data, timeout: TimeInterval) async throws -> Data
+  func writeData(_ data: Data) async throws
+}
+extension DeviceLink: VoiceLink {}
+
+struct VoiceSnapshot {
+  var hello = false
+  var hosting = true
+  var active = false
+  var route = 0
+  var features: UInt8 = 0
+  var net = true
+  var owner: UInt8 = 0
+  var ai = "空闲"
+  var aiText = ""
+  var registered = false
+  var peer = false
+  var call = 0
+  var recording = false
+  var tx = 0
+  var rx = 0
+  var recordingPackets = 0
+  var aiFrames = 0
+  var aiPending = 0
+  var dropped = 0
+  var mediaLimit = 0
+  var link = "—"
+  var streams: [UInt8: String] = [:]
+  var error = ""
+}
+
+@MainActor final class VoiceHost {
+  let link: VoiceLink
+  private let relayFactory: () -> RelayPort
+  private let conversationFactory: ((VoiceHello,UInt8) -> AIConversation)?
+  private var info: VoiceHello?
+  private var ai: AIConversation?
+  private var backend: UInt8 = 0
+  private var mcp = Data()
+  var onHello: ((VoiceHello) -> Void)?
+  var makeRecorder: (() -> LocalCallRecorder)?
+  private var recorder: LocalCallRecorder?
+  private var ic: IntercomSession?
+  private var down = VoiceDownlink()
+  private var drainWaiters: [() -> Void] = []
+  private var pumpTask: Task<Void, Never>?
+  private var pumpGeneration = 0
+  private var writing = false
+  private var helloInFlight = false
+  private var helloTask: Task<Void, Never>?
+  private var routeEpoch = 0
+  private var closed = false
+  private let enabledFeatures: UInt8
+  private var wantFeatures: UInt8 = 0
+  private var pairID: UInt32 = 0
+  private(set) var snapshot = VoiceSnapshot()
+  var onChange: ((VoiceSnapshot) -> Void)?
+  var active: Bool { !closed && snapshot.features != 0 && snapshot.route == 2 }
+  init(link: VoiceLink, features: UInt8 = 7, relayFactory: @escaping @MainActor () -> RelayPort = { UDPRelay() }, conversationFactory: ((VoiceHello,UInt8) -> AIConversation)? = nil) {
+    self.enabledFeatures = features
+    self.link = link; self.relayFactory = relayFactory; self.conversationFactory = conversationFactory
+  }
+  func start(net: Bool, hosting: Bool) {
+    snapshot.net = net; wantFeatures = hosting ? enabledFeatures : 0; snapshot.hosting = hosting
+    link.notificationHandlers[V3.Command.voiceEvent.rawValue] = { [weak self] body in self?.event(body) }
+    link.notificationHandlers[V3.Command.mediaCredit.rawValue] = { [weak self] body in self?.credit(body) }
+    link.notificationHandlers[V3.Command.mediaStat.rawValue] = { [weak self] body in self?.stats(body) }
+    link.notificationHandlers[V3.Command.dpReport.rawValue] = { [weak self] body in
+      if let value = try? V3.parseDP(body)[69]?.number { self?.setPair(UInt32(truncatingIfNeeded: value)) }
+    }
+    link.mediaSink = { [weak self] data in
+      guard let sid = data.first, (0xC0...0xDF).contains(sid) else { return false }
+      self?.media(data); return true
+    }
+    hello(retries: 1)
+  }
+  func setHosting(_ enabled: Bool) {
+    guard !closed, snapshot.hosting != enabled else { return }
+    snapshot.hosting = enabled; wantFeatures = enabled ? enabledFeatures : 0
+    if !enabled { deactivate() }
+    hello(retries: 1); changed()
+  }
+  private func hello(retries: Int) {
+    guard !closed, !helloInFlight else { return }
+    helloInFlight = true
+    let features = wantFeatures, epoch = routeEpoch
+    helloTask = Task { [weak self] in
+      guard let self = self else { return }
+      do {
+        let body = try await self.link.request(.voiceHello, VoiceFrames.hello(features: features, net: self.snapshot.net), timeout: 7)
+        guard !self.closed else { return }
+        let info = try VoiceHello(body)
+        let was = self.active
+        let firstHello = self.info == nil && features != 0
+        self.info = info; self.snapshot.hello = true; self.snapshot.features = features & info.features
+        if firstHello { self.onHello?(info) }
+        self.pairID = info.pair; self.snapshot.error = ""
+        self.helloInFlight = false
+        self.applyRoute(self.routeEpoch == epoch ? info.route : self.snapshot.route, was: was)
+        if features != self.wantFeatures { self.hello(retries: retries) }
+      } catch {
+        guard !self.closed else { return }
+        self.helloInFlight = false; self.snapshot.error = "语音握手失败：" + error.userMessage; self.changed()
+        if case V3Error.device = error { return }
+        if retries > 0 {
+          try? await Task.sleep(nanoseconds: 2_000_000_000)
+          if !Task.isCancelled { self.hello(retries: retries - 1) }
+        }
+      }
+    }
+  }
+  private func applyRoute(_ route: Int, was: Bool? = nil) {
+    let old = was ?? active
+    snapshot.route = route
+    if active, (!old || ic == nil && ai == nil), wantFeatures != 0 { activate() }
+    else if !active || wantFeatures == 0 { deactivate() }
+    changed()
+  }
+  private func activate() {
+    guard let info = info, wantFeatures != 0 else { return }
+    if snapshot.features & 1 != 0, ai == nil {
+      let session = makeAI(info)
+      session.control = { [weak self] event, text in self?.aiControl(event, text) }
+      session.downlink = { [weak self] data in
+        guard let self = self, self.active else { return }
+        guard self.down.pendingAI < 4096 else { self.ai?.fail("AI 音频积压过多"); return }
+        self.down.pushAI(data); self.snapshot.aiFrames += 1; self.pump()
+      }
+      session.clear = { [weak self] in self?.down.clearAI(); self?.resolveDrain() }
+      session.whenDrained = { [weak self] done in
+        guard let self = self else { return }
+        if self.down.pendingAI == 0, !self.writing { done() } else { self.drainWaiters.append(done) }
+      }
+      session.onChange = { [weak self] in self?.changed() }
+      ai = session
+    }
+    if snapshot.features & 4 != 0, recorder == nil { recorder = makeRecorder?() }
+    if snapshot.features & 2 != 0, ic == nil {
+      let session = IntercomSession(info: info, pair: pairID, relay: relayFactory())
+      session.control = { [weak self] state, reason, codec, callID, done in
+        guard let self = self, !self.closed else { done(false); return }
+        var body = V3.tlv(1, Data([UInt8(state)])) + V3.tlv(2, Data([reason])) + V3.tlv(4, V3.u16(callID))
+        if let codec = codec { body += V3.tlv(3, codec.bytes) }
+        Task { [weak self] in
+          guard let self = self, !self.closed else { done(false); return }
+          do { _ = try await self.link.request(.intercomControl, body, timeout: 7); done(true) }
+          catch { done(false) }
+        }
+      }
+      session.downlink = { [weak self] frames in
+        guard let self = self, self.active else { return }
+        self.down.pushIC(frames, now: ProcessInfo.processInfo.systemUptime); self.pump()
+      }
+      session.pushNetwork = { [weak self] in self?.sendState() }
+      session.onChange = { [weak self] in self?.changed() }
+      ic = session
+      session.setOwner(snapshot.owner); session.setNetwork(snapshot.net); session.start()
+    }
+    sendState()
+  }
+  private func makeAI(_ info: VoiceHello) -> AIConversation {
+    if let factory = conversationFactory { return factory(info,backend) }
+    if backend == 1 {
+      let value = JoyInsideSession(info:info)
+      value.downFrameMax = max(1,min(255,min(link.dataLimit,info.mediaLimit) - 6))
+      return value
+    }
+    return XiaozhiSession(info:info)
+  }
+  private func selectBackend(_ value: UInt8) {
+    guard value != backend else { return }
+    ai?.close(); ai = nil; backend = value
+    activate()
+  }
+  private func deactivate() {
+    let oldAI = ai, oldIC = ic; ai = nil; ic = nil
+    oldAI?.close(); oldIC?.close(); recorder?.close(); recorder = nil; mcp = Data()
+    pumpGeneration += 1; pumpTask?.cancel(); pumpTask = nil; writing = false
+    down.clear(); resolveDrain()
+  }
+  func stop() {
+    guard !closed else { return }
+    closed = true; helloTask?.cancel(); deactivate()
+    for command in [V3.Command.voiceEvent, .mediaCredit, .mediaStat, .dpReport] {
+      link.notificationHandlers.removeValue(forKey: command.rawValue)
+    }
+    link.mediaSink = nil; changed()
+  }
+  func setNetwork(_ net: Bool) {
+    let changedNetwork = snapshot.net != net; snapshot.net = net
+    if active {
+      ic?.setNetwork(net)
+      if changedNetwork, !net { ai?.close(); aiControl(4, nil) }
+      sendState()
+    }
+    changed()
+  }
+  func setPair(_ pair: UInt32) { guard pairID != pair else { return }; pairID = pair; ic?.setPair(pair) }
+  private func sendState() {
+    guard active, wantFeatures != 0 else { return }
+    let body = V3.tlv(1, Data([snapshot.net ? 1 : 0])) + V3.tlv(2, Data([ic?.registered == true ? 1 : 0]))
+      + V3.tlv(3, Data([ic?.peerOnline == true ? 1 : 0]))
+    Task { [weak self] in
+      guard let self = self, self.active else { return }
+      _ = try? await self.link.request(.voiceState, body, timeout: 7)
+    }
+  }
+  private func aiControl(_ event: UInt8, _ text: String?) {
+    guard !closed else { return }
+    var body = V3.tlv(1, Data([event]))
+    if let text = text, !text.isEmpty { body += V3.tlv(2, Data((event == 7 || event == 8 ? text : String(text.prefix(80))).utf8)) }
+    guard body.count <= 500 else { snapshot.error = "AI 控制消息超过耳机接收上限"; changed(); return }
+    if event == 2 { down.rewindWindow() }
+    Task { [weak self] in
+      guard let self = self, !self.closed else { return }
+      do { _ = try await self.link.request(.aiControl, body, timeout: 7) }
+      catch V3Error.device(7) { if event != 4 && event != 5 { self.ai?.close() } }
+      catch { self.snapshot.error = error.userMessage; self.changed() }
+    }
+  }
+  private func event(_ body: Data) {
+    guard !closed, let fields = try? V3.fields(body), let event = fields[1]?.first else { return }
+    switch event {
+    case 1: snapshot.owner = fields[8]?.first ?? 0; ic?.setOwner(snapshot.owner)
+    case 2:
+      if let data = fields[9], data.count >= 9 {
+        snapshot.link = "\(Double(V3.read16(data) ?? 0) * 1.25) ms · PHY \([UInt8](data)[8])"
+      }
+    case 3: routeEpoch += 1; applyRoute(Int(fields[11]?.first ?? 0))
+    case 0x10:
+      guard active, wantFeatures != 0, ai != nil else { aiControl(5, "手机不是当前语音通道"); return }
+      snapshot.error = ""
+      selectBackend(fields[12]?.first == 1 ? 1 : 0)
+      down.resetWindow(); mcp = Data(); ai?.open(mcp:fields[12] != nil, downCodec:fields[13]?.first)
+    case 0x14:
+      guard active, let part = fields[14], mcp.count + part.count <= 64 * 1024 else { mcp = Data(); return }
+      mcp.append(part)
+      if fields[15]?.first != 1 { if let text = String(data:mcp,encoding:.utf8) { ai?.sendMCP(text) }; mcp = Data() }
+    case 0x11: ai?.listen()
+    case 0x12: ai?.abort()
+    case 0x13: ai?.close()
+    case 0x30, 0x31: if active { recorder?.event(fields) }
+    default: if active, wantFeatures != 0 { ic?.deviceEvent(fields) }
+    }
+    changed()
+  }
+  private func credit(_ body: Data) {
+    guard let fields = try? V3.fields(body), fields[1]?.first == 0xC2,
+      let window = fields[2].flatMap({ V3.read16($0) }) else { return }
+    down.credit(window); pump()
+  }
+  private func stats(_ body: Data) {
+    guard let f = try? V3.fields(body), let sid = f[1]?.first else { return }
+    snapshot.streams[sid] = "\(f[2].flatMap { V3.read32($0) } ?? 0) 帧 · 丢失 \(f[3].flatMap { V3.read32($0) } ?? 0) · 丢弃 \(f[4].flatMap { V3.read32($0) } ?? 0)"
+    changed()
+  }
+  private func media(_ data: Data) {
+    guard active, wantFeatures != 0, let packet = try? VoiceFrames.parse(data) else { return }
+    if packet.sid == 0xC1 { for frame in packet.frames { ai?.sendAudio(frame) } }
+    else if packet.sid == 0xC7 { recorder?.media(packet) }
+    else { ic?.media(packet) }
+  }
+  private func resolveDrain() {
+    let waiters = drainWaiters; drainWaiters = []; waiters.forEach { $0() }
+  }
+  private func pump() {
+    guard pumpTask == nil, active, wantFeatures != 0 else { return }
+    let gen = pumpGeneration
+    pumpTask = Task { [weak self] in
+      guard let self = self else { return }
+      defer { if gen == self.pumpGeneration { self.pumpTask = nil; self.writing = false; self.changed() } }
+      do {
+        while self.active, self.wantFeatures != 0, !Task.isCancelled, gen == self.pumpGeneration {
+          switch try self.down.take(now: ProcessInfo.processInfo.systemUptime, room: min(self.link.dataLimit, self.info?.mediaLimit ?? 244)) {
+          case .packet(let data):
+            self.writing = true
+            try await self.link.writeData(data)
+            guard gen == self.pumpGeneration else { return }
+            self.writing = false
+            if self.down.pendingAI == 0 { self.resolveDrain() }
+          case .hold(let wait): try await Task.sleep(nanoseconds: UInt64(max(0.001, wait) * 1e9))
+          case .idle:
+            if self.down.pendingAI == 0 { self.resolveDrain() }
+            return
+          }
+        }
+      } catch {
+        if !Task.isCancelled, !self.closed { self.ai?.fail(error.userMessage) }
+      }
+    }
+  }
+  private func changed() {
+    snapshot.active = active && wantFeatures != 0
+    snapshot.ai = ai?.state ?? "空闲"; snapshot.aiText = ai?.text ?? ""
+    snapshot.registered = ic?.registered ?? false; snapshot.peer = ic?.peerOnline ?? false
+    snapshot.call = ic?.state ?? 0; snapshot.recording = recorder?.recording ?? false
+    snapshot.tx = ic?.txFrames ?? 0; snapshot.rx = ic?.rxFrames ?? 0
+    snapshot.recordingPackets = recorder?.packets ?? 0
+    snapshot.aiPending = down.pendingAI; snapshot.dropped = down.dropped
+    snapshot.mediaLimit = min(link.dataLimit, info?.mediaLimit ?? 244)
+    if let error = ai?.error, !error.isEmpty { snapshot.error = error }
+    onChange?(snapshot)
+  }
+}
+
+@MainActor final class VoiceHub: ObservableObject {
+  @Published var snapshots: [String: VoiceSnapshot] = [:]
+  @Published var networkAvailable = true
+  private var hosts: [String: VoiceHost] = [:]
+  var onHello: ((String, VoiceHello) -> Void)?
+  var makeRecorder: ((String) -> LocalCallRecorder)?
+  private var hosting = true
+  private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+  private var backgroundEnd: Task<Void, Never>?
+  private let monitor = NWPathMonitor()
+  init() {
+    monitor.pathUpdateHandler = { [weak self] path in
+      Task { @MainActor in
+        guard let self = self else { return }
+        self.networkAvailable = path.status == .satisfied
+        for host in self.hosts.values { host.setNetwork(self.networkAvailable) }
+      }
+    }
+    monitor.start(queue: DispatchQueue(label: "com.sibo.network"))
+  }
+  func attach(_ link: DeviceLink) {
+    detach(link.mac)
+    guard link.capability & (1 << 11) != 0 else { return }
+    let features = ServiceConfiguration.voiceFeatures
+    guard features != 0 else { return }
+    let host = VoiceHost(link: link, features: features), mac = link.mac
+    hosts[mac] = host
+    if let factory = makeRecorder { host.makeRecorder = { factory(mac) } }
+    host.onHello = { [weak self] info in self?.onHello?(mac,info) }
+    host.onChange = { [weak self, weak host] state in
+      guard let self = self, let host = host, self.hosts[mac] === host else { return }
+      self.snapshots[mac] = state
+    }
+    host.start(net: networkAvailable, hosting: hosting)
+  }
+  func reattach(_ links: [DeviceLink]) { for mac in Array(hosts.keys) { detach(mac) }; for link in links { attach(link) } }
+  func detach(_ mac: String) { let host = hosts.removeValue(forKey: mac); host?.stop(); snapshots.removeValue(forKey: mac) }
+  func setHosting(_ enabled: Bool) {
+    if !enabled, !hosts.isEmpty, backgroundTask == .invalid {
+      backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "让出语音通道") { [weak self] in
+        Task { @MainActor in self?.endBackgroundTask() }
+      }
+      backgroundEnd = Task { [weak self] in
+        do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
+        self?.endBackgroundTask()
+      }
+    }
+    hosting = enabled; for host in hosts.values { host.setHosting(enabled) }
+    if enabled { endBackgroundTask() }
+  }
+  private func endBackgroundTask() {
+    backgroundEnd?.cancel(); backgroundEnd = nil
+    if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask); backgroundTask = .invalid }
+  }
+}

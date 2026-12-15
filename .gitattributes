@@ -1,0 +1,3 @@
+*.pdf binary
+Vendor/** linguist-vendored
+Tests/*vectors.json linguist-generated

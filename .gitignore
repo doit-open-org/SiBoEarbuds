@@ -1,0 +1,17 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+/BuildEvidence/
+/DerivedData/
+/.build/
+.swiftpm/
+*.xcresult/
+xcuserdata/
+*.xcuserstate
+*.p12
+*.mobileprovision
+*.ufw
+.env
+.env.*
+*.xcconfig
+*.xcarchive/

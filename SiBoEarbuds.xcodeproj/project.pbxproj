@@ -1,0 +1,944 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		08B23CF805104FAB75C7AE42 /* Vendor/LAME/MP3Encoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 55D40DD5BAFD33E41455546C /* Vendor/LAME/MP3Encoder.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		1032B6848E9714421E33A9A3 /* Vendor/LAME/libmp3lame/vbrquantize.c in Sources */ = {isa = PBXBuildFile; fileRef = C4B75AA11E43AC6265A4BDEC /* Vendor/LAME/libmp3lame/vbrquantize.c */; };
+		11F4A2CFA5873B6829D8516C /* AiViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B0B49BE04ACC8A07AFBF9A7 /* AiViews.swift */; };
+		166A61188CC7145048F24E17 /* JL_AdvParse.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3F4451FDE15CC1801FC13ACC /* JL_AdvParse.xcframework */; };
+		1E630D8DB07A15B47B30F1D8 /* OnlineFirmware.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BA28DE377CF6D280B6290C /* OnlineFirmware.swift */; };
+		1E6819A8AB70EAB7150EF061 /* JL_OTALib.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 11DFB802156D15AA0CD20916 /* JL_OTALib.xcframework */; };
+		1EC2B3C350DD253A5B30D5CF /* FirmwareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A353EBF9A5F04C754EF1EC /* FirmwareTests.swift */; };
+		20040D03E05B4B0DBFA32E39 /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBB477D41CE05946892B3E2 /* Cloud.swift */; };
+		2486C86B412677CBDF7A8651 /* Vendor/LAME/libmp3lame/encoder.c in Sources */ = {isa = PBXBuildFile; fileRef = 594C07353924DFCEC7D705AF /* Vendor/LAME/libmp3lame/encoder.c */; };
+		292182CBB854DF43C211537C /* Vendor/LAME/libmp3lame/set_get.c in Sources */ = {isa = PBXBuildFile; fileRef = 3694603843ED43CEBE5AE0D5 /* Vendor/LAME/libmp3lame/set_get.c */; };
+		3D111FF2D4D80CB9B3D28628 /* UI/DeviceFirmwareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A364121448143CF25F25F07A /* UI/DeviceFirmwareView.swift */; };
+		406C3A681DD9A378345C7182 /* IntercomCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E917C1C83BC59657013C3F4 /* IntercomCall.swift */; };
+		41DB749F05B5A82984D4CCD5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BE157D6509A0DBCF40F63721 /* PrivacyInfo.xcprivacy */; };
+		4229132791434F643157E07F /* UITests/NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 569BDC4989D1BD3635BFBA27 /* UITests/NavigationTests.swift */; };
+		47D4A9A5890F7B21B6024D4B /* JL_AdvParse.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 3F4451FDE15CC1801FC13ACC /* JL_AdvParse.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		4B5CE1811418F5F442994F36 /* FirmwareUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A76A01A7C3DF5042D95777D /* FirmwareUpdater.swift */; };
+		4FC6BE21A5C4AA52E018C8D7 /* Tests/relay-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 5C0265145FE919F471D32916 /* Tests/relay-vectors.json */; };
+		50E49D427CD642F1FF56CC78 /* Recordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D71F005123E68F1221A0ADB /* Recordings.swift */; };
+		599A3C2E882683F7E9B789F9 /* Style.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FDC0E93F6D3BDFBA2800091 /* Style.swift */; };
+		5C0175BEA72218258FE31B6D /* Vendor/LAME/libmp3lame/VbrTag.c in Sources */ = {isa = PBXBuildFile; fileRef = 73E5661FAEC52147BCA5F85B /* Vendor/LAME/libmp3lame/VbrTag.c */; };
+		5C35995D8AA72D9F374261D6 /* RecordingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBD46687D1E03B65319E9A62 /* RecordingsView.swift */; };
+		5DFCBA0A430F22824D672B67 /* JL_HashPair.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5B02A422373806CDC3F67205 /* JL_HashPair.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5E4A21D2EBC995139CFCF9DF /* UITests/ScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C775E104C8427AF62E76744D /* UITests/ScreenTests.swift */; };
+		5F89338DA57485DED54C48BD /* MP3Encoder.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 224C7A51C972DA2E1EB6BBCC /* MP3Encoder.framework */; };
+		60ECC8181E9185793EC30C38 /* VoiceFrames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F45EF3FBA6FCDAA504585EE /* VoiceFrames.swift */; };
+		626CACA594E7D0F9232DE65E /* DeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C05230C16937DE54F9DAD28 /* DeviceView.swift */; };
+		63E471C11775F353466C377A /* Vendor/LAME/MP3Encoder.c in Sources */ = {isa = PBXBuildFile; fileRef = 5987D43E28C2499DC62B8031 /* Vendor/LAME/MP3Encoder.c */; };
+		6647B957C0BCE26BFBFC83FE /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54628DF94BA9B9CD246EDB2A /* AppModel.swift */; };
+		6D9AC917F33D80E16D3050AA /* DeviceStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7A746F5C94A7A32D2D0A18 /* DeviceStatusTests.swift */; };
+		6E18F4969DD84705C556C70E /* Vendor/LAME/libmp3lame/id3tag.c in Sources */ = {isa = PBXBuildFile; fileRef = C944DE62DF3DB7D8465280B4 /* Vendor/LAME/libmp3lame/id3tag.c */; };
+		71839173320D1ECC87A6D471 /* Tests/vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 9E539C09D28B7D3FA560D2BF /* Tests/vectors.json */; };
+		7327F069E66D974547785282 /* LocalRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F861DF7A2D0629EBB5545D1 /* LocalRecording.swift */; };
+		73FE73A060A18DFE93F905A0 /* NavigationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACC967598513E0D1748E4A6 /* NavigationModel.swift */; };
+		740AA782EF7A02BBE4876189 /* Vendor/LAME/libmp3lame/bitstream.c in Sources */ = {isa = PBXBuildFile; fileRef = A0ECF65CBFC0F2541FF65838 /* Vendor/LAME/libmp3lame/bitstream.c */; };
+		753183C1D551F7B6E3697533 /* NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0876722BADD9B6ED9F5EAE /* NavigationTests.swift */; };
+		780B579CD436364916CFF51F /* Vendor/LAME/libmp3lame/quantize_pvt.c in Sources */ = {isa = PBXBuildFile; fileRef = 9E1C642F0F0AFFD36864FEC4 /* Vendor/LAME/libmp3lame/quantize_pvt.c */; };
+		787C4892F3802F375B7EC53B /* Vendor/LAME/libmp3lame/reservoir.c in Sources */ = {isa = PBXBuildFile; fileRef = FF493089852A45A6BD935FBC /* Vendor/LAME/libmp3lame/reservoir.c */; };
+		7883886444A76A225CD2F22F /* Vendor/LAME/libmp3lame/presets.c in Sources */ = {isa = PBXBuildFile; fileRef = F4A6A24C0DAFA439597C5378 /* Vendor/LAME/libmp3lame/presets.c */; };
+		796B71338237BD13D3138D5B /* Vendor/LAME/libmp3lame/util.c in Sources */ = {isa = PBXBuildFile; fileRef = F6CA1014F69A02A66A9F8D6A /* Vendor/LAME/libmp3lame/util.c */; };
+		7A43A60EBF747FD4E8094888 /* UserFacingError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CAAF4ADA757C7AC69DBE70 /* UserFacingError.swift */; };
+		7B5E9FFD034004A10DDD3088 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8D4362F770337886E1D4A7E4 /* Assets.xcassets */; };
+		7EA1E1D2F8AE889F0F92ED72 /* FirmwareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63CDD3537B8E139B236A132A /* FirmwareView.swift */; };
+		801AD71480308B9221B233A0 /* ProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265C894AC8464767C5A76D87 /* ProtocolTests.swift */; };
+		80B6A28BFD8BFF7280DB87D1 /* Vendor/LAME/libmp3lame/mpglib_interface.c in Sources */ = {isa = PBXBuildFile; fileRef = 7F50F587ADCCC8F65DCB218F /* Vendor/LAME/libmp3lame/mpglib_interface.c */; };
+		81A4341FD358024064A0738A /* Vendor/LAME/libmp3lame/psymodel.c in Sources */ = {isa = PBXBuildFile; fileRef = F6CD95B6278B4FC62D206F5D /* Vendor/LAME/libmp3lame/psymodel.c */; };
+		841FA77768FEFD5160206779 /* DeviceStatusSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8F558014EC1610737C2E348 /* DeviceStatusSync.swift */; };
+		85F064495493D141769439F8 /* JL_OTALib.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 11DFB802156D15AA0CD20916 /* JL_OTALib.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		86E483374B410E51FF483FE8 /* MP3Encoder.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 224C7A51C972DA2E1EB6BBCC /* MP3Encoder.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		87567684A876E1B02CA19E55 /* Vendor/LAME/libmp3lame/gain_analysis.c in Sources */ = {isa = PBXBuildFile; fileRef = E6372B6968C1B5A45F01DE95 /* Vendor/LAME/libmp3lame/gain_analysis.c */; };
+		8A8D0F70750A24F184E8DA60 /* JLLogHelper.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 96621E9DB1290AEDB558F4F4 /* JLLogHelper.xcframework */; };
+		A65230B6F7E53B39D8CCF9E8 /* Vendor/LAME/COPYING in Resources */ = {isa = PBXBuildFile; fileRef = 4479A0EEDEC4808A5BB15147 /* Vendor/LAME/COPYING */; };
+		A85504E08E3123A0B5EFD093 /* Vendor/LAME/libmp3lame/version.c in Sources */ = {isa = PBXBuildFile; fileRef = 3E216E6FEA4782A3B4E989DB /* Vendor/LAME/libmp3lame/version.c */; };
+		AFD03670376837748FC2A71E /* FirmwareStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED4E7345FD440902EDB7061 /* FirmwareStore.swift */; };
+		B16000000000000000000001 /* ServiceConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16000000000000000000011 /* ServiceConfiguration.swift */; };
+		B16000000000000000000003 /* System/Library/Frameworks/SystemConfiguration.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B16000000000000000000013 /* System/Library/Frameworks/SystemConfiguration.framework */; };
+		B16000000000000000000004 /* System/Library/Frameworks/Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B16000000000000000000014 /* System/Library/Frameworks/Security.framework */; };
+		B16000000000000000000005 /* usr/lib/libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B16000000000000000000015 /* usr/lib/libz.tbd */; };
+		B16000000000000000000006 /* usr/lib/libc++.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B16000000000000000000016 /* usr/lib/libc++.tbd */; };
+		BFCB9203BDC2DADC7C179FAF /* VoiceAndTransferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE8A6D8240D41EF8AB192BB9 /* VoiceAndTransferTests.swift */; };
+		C0F54F795993E9A0D746935A /* AiService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0781A1381266DB1FFAEF9D15 /* AiService.swift */; };
+		C1833B0842E8A1917944C2E5 /* Vendor/LAME/libmp3lame/lame.c in Sources */ = {isa = PBXBuildFile; fileRef = 55066547D31447A0B6272823 /* Vendor/LAME/libmp3lame/lame.c */; };
+		C7AFE24F9BD50276912471AF /* IntercomSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF96FFEFD84A586B71F9BF8 /* IntercomSession.swift */; };
+		C8E4F8E79930E2C3954AA8DA /* VoiceNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6D96E49784A7B81DDE2981 /* VoiceNetwork.swift */; };
+		C9A0CCED3ED579A7236D9636 /* DeviceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3913DA98A473462B112CBD /* DeviceSettingsView.swift */; };
+		CB79206BD3C4366E9E22819E /* BLEManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966F5B1C640399B48F50D204 /* BLEManager.swift */; };
+		CB88502DFAF5F36D7DED0F29 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB286A769FDEF5BFF58FF77 /* RootView.swift */; };
+		CD2C6083FC46C8ABE612133A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 043C5AC672AFA8EF8FF8CA03 /* Models.swift */; };
+		CD65B35AD2049DBFB8824881 /* V3Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300A9941DF1FB6460CB8367D /* V3Protocol.swift */; };
+		D28B6C6914D054B1A5C387A4 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FCF10FBC470520CB6429E72 /* MineView.swift */; };
+		D49157CCFD7C818BDE9D5806 /* Vendor/LAME/libmp3lame/fft.c in Sources */ = {isa = PBXBuildFile; fileRef = 25B431428036E5C9CCCB5B38 /* Vendor/LAME/libmp3lame/fft.c */; };
+		D59F1EEAA661F6408061F6F5 /* Vendor/LAME/libmp3lame/quantize.c in Sources */ = {isa = PBXBuildFile; fileRef = 8AA7DD269BF2295D920AE7AE /* Vendor/LAME/libmp3lame/quantize.c */; };
+		D602586F01C6DAAF25500C62 /* FileProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07D3671FCFD574E03CD17C5F /* FileProtocol.swift */; };
+		D8ED1A8011E968B4592509F4 /* DeviceFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B1F2C4D5FFCC3D0A9C0C890 /* DeviceFilesView.swift */; };
+		DB036B4358C623A8E4FED965 /* Vendor/LAME/libmp3lame/takehiro.c in Sources */ = {isa = PBXBuildFile; fileRef = 992E4ACED0979EEAAC17E572 /* Vendor/LAME/libmp3lame/takehiro.c */; };
+		DC6ABF8A86A58FFD9A20E3A0 /* IntercomProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05648892B49220B7469F37EA /* IntercomProtocol.swift */; };
+		DE08423A35C4FE2BF24CE35D /* JL_HashPair.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5B02A422373806CDC3F67205 /* JL_HashPair.xcframework */; };
+		E279B4F53D05C9246191D674 /* JoyInside.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEBEA2929F5978B5472EDDED /* JoyInside.swift */; };
+		E3CDED208C6CD4ACA7C51577 /* BLEFileTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19722208BA8DEA51375963E /* BLEFileTransfer.swift */; };
+		E75B7386D45C13F7DCDB12BB /* Vendor/LAME/LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 7C2976646F5A69599A3B0741 /* Vendor/LAME/LICENSE */; };
+		F12D308A5B1CE991FB56A762 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C2404165FC3E319580BCBAF /* PairingView.swift */; };
+		F28647AACB175FFD937EA127 /* Vendor/LAME/libmp3lame/tables.c in Sources */ = {isa = PBXBuildFile; fileRef = A7B9B9FCD158312050A0CC60 /* Vendor/LAME/libmp3lame/tables.c */; };
+		F42F7C0AEB4F2CE7D2144BFA /* Vendor/LAME/libmp3lame/newmdct.c in Sources */ = {isa = PBXBuildFile; fileRef = B84156BD19EE4B6DFE527804 /* Vendor/LAME/libmp3lame/newmdct.c */; };
+		F86327175F973718704AEBD7 /* JLLogHelper.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 96621E9DB1290AEDB558F4F4 /* JLLogHelper.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F99E36328DAFD2524AF2F557 /* VoiceHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B497A87ED2FD8DF4226D9683 /* VoiceHost.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		38462371BF9CCBC88E676D95 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 23EB4084A2E740D287F2397D;
+			remoteInfo = MP3Encoder;
+		};
+		D799BAE6088A90139B415FCC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0E8A3AD980EC179856012B7E;
+			remoteInfo = SiBoEarbuds;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C67FD61FD55C68AC3656237C /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				86E483374B410E51FF483FE8 /* MP3Encoder.framework in Embed Frameworks */,
+				F86327175F973718704AEBD7 /* JLLogHelper.xcframework in Embed Frameworks */,
+				47D4A9A5890F7B21B6024D4B /* JL_AdvParse.xcframework in Embed Frameworks */,
+				5DFCBA0A430F22824D672B67 /* JL_HashPair.xcframework in Embed Frameworks */,
+				85F064495493D141769439F8 /* JL_OTALib.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		043C5AC672AFA8EF8FF8CA03 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		05648892B49220B7469F37EA /* IntercomProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntercomProtocol.swift; sourceTree = "<group>"; };
+		0781A1381266DB1FFAEF9D15 /* AiService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiService.swift; sourceTree = "<group>"; };
+		07D3671FCFD574E03CD17C5F /* FileProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileProtocol.swift; sourceTree = "<group>"; };
+		11DFB802156D15AA0CD20916 /* JL_OTALib.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = JL_OTALib.xcframework; sourceTree = "<group>"; };
+		224C7A51C972DA2E1EB6BBCC /* MP3Encoder.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = MP3Encoder.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		25B431428036E5C9CCCB5B38 /* Vendor/LAME/libmp3lame/fft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/fft.c; sourceTree = SOURCE_ROOT; };
+		265C894AC8464767C5A76D87 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtocolTests.swift; sourceTree = "<group>"; };
+		2ACC967598513E0D1748E4A6 /* NavigationModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationModel.swift; sourceTree = "<group>"; };
+		2B1F2C4D5FFCC3D0A9C0C890 /* DeviceFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFilesView.swift; sourceTree = "<group>"; };
+		2FCF10FBC470520CB6429E72 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
+		2FDC0E93F6D3BDFBA2800091 /* Style.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Style.swift; sourceTree = "<group>"; };
+		300A9941DF1FB6460CB8367D /* V3Protocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = V3Protocol.swift; sourceTree = "<group>"; };
+		3694603843ED43CEBE5AE0D5 /* Vendor/LAME/libmp3lame/set_get.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/set_get.c; sourceTree = SOURCE_ROOT; };
+		38A007151ABE87CC01A5B6E9 /* SiBoEarbuds.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SiBoEarbuds.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3B0B49BE04ACC8A07AFBF9A7 /* AiViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiViews.swift; sourceTree = "<group>"; };
+		3D71F005123E68F1221A0ADB /* Recordings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recordings.swift; sourceTree = "<group>"; };
+		3E216E6FEA4782A3B4E989DB /* Vendor/LAME/libmp3lame/version.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/version.c; sourceTree = SOURCE_ROOT; };
+		3ED4E7345FD440902EDB7061 /* FirmwareStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareStore.swift; sourceTree = "<group>"; };
+		3F4451FDE15CC1801FC13ACC /* JL_AdvParse.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = JL_AdvParse.xcframework; sourceTree = "<group>"; };
+		4479A0EEDEC4808A5BB15147 /* Vendor/LAME/COPYING */ = {isa = PBXFileReference; lastKnownFileType = text; path = Vendor/LAME/COPYING; sourceTree = SOURCE_ROOT; };
+		4D7A746F5C94A7A32D2D0A18 /* DeviceStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatusTests.swift; sourceTree = "<group>"; };
+		54628DF94BA9B9CD246EDB2A /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		55066547D31447A0B6272823 /* Vendor/LAME/libmp3lame/lame.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/lame.c; sourceTree = SOURCE_ROOT; };
+		55D40DD5BAFD33E41455546C /* Vendor/LAME/MP3Encoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Vendor/LAME/MP3Encoder.h; sourceTree = SOURCE_ROOT; };
+		569BDC4989D1BD3635BFBA27 /* UITests/NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/NavigationTests.swift; sourceTree = SOURCE_ROOT; };
+		594C07353924DFCEC7D705AF /* Vendor/LAME/libmp3lame/encoder.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/encoder.c; sourceTree = SOURCE_ROOT; };
+		5987D43E28C2499DC62B8031 /* Vendor/LAME/MP3Encoder.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/MP3Encoder.c; sourceTree = SOURCE_ROOT; };
+		5B02A422373806CDC3F67205 /* JL_HashPair.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = JL_HashPair.xcframework; sourceTree = "<group>"; };
+		5C0265145FE919F471D32916 /* Tests/relay-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Tests/relay-vectors.json"; sourceTree = SOURCE_ROOT; };
+		5D0876722BADD9B6ED9F5EAE /* NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTests.swift; sourceTree = "<group>"; };
+		5D3913DA98A473462B112CBD /* DeviceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSettingsView.swift; sourceTree = "<group>"; };
+		63CDD3537B8E139B236A132A /* FirmwareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareView.swift; sourceTree = "<group>"; };
+		68E77A9D7BC78A97D4F4E27B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		6F45EF3FBA6FCDAA504585EE /* VoiceFrames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceFrames.swift; sourceTree = "<group>"; };
+		73E5661FAEC52147BCA5F85B /* Vendor/LAME/libmp3lame/VbrTag.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/VbrTag.c; sourceTree = SOURCE_ROOT; };
+		7A76A01A7C3DF5042D95777D /* FirmwareUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareUpdater.swift; sourceTree = "<group>"; };
+		7C05230C16937DE54F9DAD28 /* DeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceView.swift; sourceTree = "<group>"; };
+		7C2976646F5A69599A3B0741 /* Vendor/LAME/LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = Vendor/LAME/LICENSE; sourceTree = SOURCE_ROOT; };
+		7F50F587ADCCC8F65DCB218F /* Vendor/LAME/libmp3lame/mpglib_interface.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/mpglib_interface.c; sourceTree = SOURCE_ROOT; };
+		8AA7DD269BF2295D920AE7AE /* Vendor/LAME/libmp3lame/quantize.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/quantize.c; sourceTree = SOURCE_ROOT; };
+		8D4362F770337886E1D4A7E4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		96621E9DB1290AEDB558F4F4 /* JLLogHelper.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = JLLogHelper.xcframework; sourceTree = "<group>"; };
+		966F5B1C640399B48F50D204 /* BLEManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEManager.swift; sourceTree = "<group>"; };
+		992E4ACED0979EEAAC17E572 /* Vendor/LAME/libmp3lame/takehiro.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/takehiro.c; sourceTree = SOURCE_ROOT; };
+		9B7BED31F6F48AD5D908B2BC /* SiBoEarbudsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SiBoEarbudsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9C2404165FC3E319580BCBAF /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+		9DBB477D41CE05946892B3E2 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
+		9E1C642F0F0AFFD36864FEC4 /* Vendor/LAME/libmp3lame/quantize_pvt.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/quantize_pvt.c; sourceTree = SOURCE_ROOT; };
+		9E539C09D28B7D3FA560D2BF /* Tests/vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Tests/vectors.json; sourceTree = SOURCE_ROOT; };
+		9E917C1C83BC59657013C3F4 /* IntercomCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntercomCall.swift; sourceTree = "<group>"; };
+		9F861DF7A2D0629EBB5545D1 /* LocalRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRecording.swift; sourceTree = "<group>"; };
+		A0ECF65CBFC0F2541FF65838 /* Vendor/LAME/libmp3lame/bitstream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/bitstream.c; sourceTree = SOURCE_ROOT; };
+		A364121448143CF25F25F07A /* UI/DeviceFirmwareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/DeviceFirmwareView.swift; sourceTree = SOURCE_ROOT; };
+		A7B9B9FCD158312050A0CC60 /* Vendor/LAME/libmp3lame/tables.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/tables.c; sourceTree = SOURCE_ROOT; };
+		B16000000000000000000011 /* ServiceConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceConfiguration.swift; sourceTree = "<group>"; };
+		B16000000000000000000013 /* System/Library/Frameworks/SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = System/Library/Frameworks/SystemConfiguration.framework; sourceTree = SDKROOT; };
+		B16000000000000000000014 /* System/Library/Frameworks/Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		B16000000000000000000015 /* usr/lib/libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
+		B16000000000000000000016 /* usr/lib/libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
+		B497A87ED2FD8DF4226D9683 /* VoiceHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceHost.swift; sourceTree = "<group>"; };
+		B7480EC88B7F22D0A4757273 /* SiBoEarbudsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SiBoEarbudsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B84156BD19EE4B6DFE527804 /* Vendor/LAME/libmp3lame/newmdct.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/newmdct.c; sourceTree = SOURCE_ROOT; };
+		BB6D96E49784A7B81DDE2981 /* VoiceNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNetwork.swift; sourceTree = "<group>"; };
+		BCB286A769FDEF5BFF58FF77 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		BDF96FFEFD84A586B71F9BF8 /* IntercomSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntercomSession.swift; sourceTree = "<group>"; };
+		BE157D6509A0DBCF40F63721 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C4B75AA11E43AC6265A4BDEC /* Vendor/LAME/libmp3lame/vbrquantize.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/vbrquantize.c; sourceTree = SOURCE_ROOT; };
+		C775E104C8427AF62E76744D /* UITests/ScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITests/ScreenTests.swift; sourceTree = SOURCE_ROOT; };
+		C8CAAF4ADA757C7AC69DBE70 /* UserFacingError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserFacingError.swift; sourceTree = "<group>"; };
+		C944DE62DF3DB7D8465280B4 /* Vendor/LAME/libmp3lame/id3tag.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/id3tag.c; sourceTree = SOURCE_ROOT; };
+		DBD46687D1E03B65319E9A62 /* RecordingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsView.swift; sourceTree = "<group>"; };
+		E2BA28DE377CF6D280B6290C /* OnlineFirmware.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineFirmware.swift; sourceTree = "<group>"; };
+		E6372B6968C1B5A45F01DE95 /* Vendor/LAME/libmp3lame/gain_analysis.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/gain_analysis.c; sourceTree = SOURCE_ROOT; };
+		EEBEA2929F5978B5472EDDED /* JoyInside.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoyInside.swift; sourceTree = "<group>"; };
+		F19722208BA8DEA51375963E /* BLEFileTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEFileTransfer.swift; sourceTree = "<group>"; };
+		F4A6A24C0DAFA439597C5378 /* Vendor/LAME/libmp3lame/presets.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/presets.c; sourceTree = SOURCE_ROOT; };
+		F6CA1014F69A02A66A9F8D6A /* Vendor/LAME/libmp3lame/util.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/util.c; sourceTree = SOURCE_ROOT; };
+		F6CD95B6278B4FC62D206F5D /* Vendor/LAME/libmp3lame/psymodel.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/psymodel.c; sourceTree = SOURCE_ROOT; };
+		F8A353EBF9A5F04C754EF1EC /* FirmwareTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareTests.swift; sourceTree = "<group>"; };
+		F8F558014EC1610737C2E348 /* DeviceStatusSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatusSync.swift; sourceTree = "<group>"; };
+		FE8A6D8240D41EF8AB192BB9 /* VoiceAndTransferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceAndTransferTests.swift; sourceTree = "<group>"; };
+		FF493089852A45A6BD935FBC /* Vendor/LAME/libmp3lame/reservoir.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = Vendor/LAME/libmp3lame/reservoir.c; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		94AF911CFC9B095450A08E04 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D3B235F91A6A17E951557FC2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F178867DA2879CAE0F60630A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5F89338DA57485DED54C48BD /* MP3Encoder.framework in Frameworks */,
+				B16000000000000000000003 /* System/Library/Frameworks/SystemConfiguration.framework in Frameworks */,
+				B16000000000000000000004 /* System/Library/Frameworks/Security.framework in Frameworks */,
+				B16000000000000000000005 /* usr/lib/libz.tbd in Frameworks */,
+				B16000000000000000000006 /* usr/lib/libc++.tbd in Frameworks */,
+				8A8D0F70750A24F184E8DA60 /* JLLogHelper.xcframework in Frameworks */,
+				166A61188CC7145048F24E17 /* JL_AdvParse.xcframework in Frameworks */,
+				DE08423A35C4FE2BF24CE35D /* JL_HashPair.xcframework in Frameworks */,
+				1E6819A8AB70EAB7150EF061 /* JL_OTALib.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		156052F04525D0F710673CF0 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				4D7A746F5C94A7A32D2D0A18 /* DeviceStatusTests.swift */,
+				5D0876722BADD9B6ED9F5EAE /* NavigationTests.swift */,
+				F8A353EBF9A5F04C754EF1EC /* FirmwareTests.swift */,
+				265C894AC8464767C5A76D87 /* ProtocolTests.swift */,
+				FE8A6D8240D41EF8AB192BB9 /* VoiceAndTransferTests.swift */,
+				9E539C09D28B7D3FA560D2BF /* Tests/vectors.json */,
+				5C0265145FE919F471D32916 /* Tests/relay-vectors.json */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		160031ADBCC5D9376FD4C158 /* BLE */ = {
+			isa = PBXGroup;
+			children = (
+				F8F558014EC1610737C2E348 /* DeviceStatusSync.swift */,
+				F19722208BA8DEA51375963E /* BLEFileTransfer.swift */,
+				966F5B1C640399B48F50D204 /* BLEManager.swift */,
+				7A76A01A7C3DF5042D95777D /* FirmwareUpdater.swift */,
+				B497A87ED2FD8DF4226D9683 /* VoiceHost.swift */,
+			);
+			path = BLE;
+			sourceTree = "<group>";
+		};
+		1C48CE29E4E135EE62951B22 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				2ACC967598513E0D1748E4A6 /* NavigationModel.swift */,
+				54628DF94BA9B9CD246EDB2A /* AppModel.swift */,
+				B16000000000000000000011 /* ServiceConfiguration.swift */,
+				68E77A9D7BC78A97D4F4E27B /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		410188F9DC6E499FEC68BCF6 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				C8CAAF4ADA757C7AC69DBE70 /* UserFacingError.swift */,
+				07D3671FCFD574E03CD17C5F /* FileProtocol.swift */,
+				9E917C1C83BC59657013C3F4 /* IntercomCall.swift */,
+				05648892B49220B7469F37EA /* IntercomProtocol.swift */,
+				300A9941DF1FB6460CB8367D /* V3Protocol.swift */,
+				6F45EF3FBA6FCDAA504585EE /* VoiceFrames.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		5A349263041B6A939BD7831F /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				569BDC4989D1BD3635BFBA27 /* UITests/NavigationTests.swift */,
+				C775E104C8427AF62E76744D /* UITests/ScreenTests.swift */,
+			);
+			name = UITests;
+			sourceTree = "<group>";
+		};
+		6535E22FD64924580060AA5F /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				E2BA28DE377CF6D280B6290C /* OnlineFirmware.swift */,
+				9F861DF7A2D0629EBB5545D1 /* LocalRecording.swift */,
+				EEBEA2929F5978B5472EDDED /* JoyInside.swift */,
+				0781A1381266DB1FFAEF9D15 /* AiService.swift */,
+				9DBB477D41CE05946892B3E2 /* Cloud.swift */,
+				3ED4E7345FD440902EDB7061 /* FirmwareStore.swift */,
+				BDF96FFEFD84A586B71F9BF8 /* IntercomSession.swift */,
+				043C5AC672AFA8EF8FF8CA03 /* Models.swift */,
+				3D71F005123E68F1221A0ADB /* Recordings.swift */,
+				BB6D96E49784A7B81DDE2981 /* VoiceNetwork.swift */,
+			);
+			path = Data;
+			sourceTree = "<group>";
+		};
+		858C4F3426D3C94B95CEBEAD /* MP3Encoder */ = {
+			isa = PBXGroup;
+			children = (
+				5987D43E28C2499DC62B8031 /* Vendor/LAME/MP3Encoder.c */,
+				73E5661FAEC52147BCA5F85B /* Vendor/LAME/libmp3lame/VbrTag.c */,
+				A0ECF65CBFC0F2541FF65838 /* Vendor/LAME/libmp3lame/bitstream.c */,
+				594C07353924DFCEC7D705AF /* Vendor/LAME/libmp3lame/encoder.c */,
+				25B431428036E5C9CCCB5B38 /* Vendor/LAME/libmp3lame/fft.c */,
+				E6372B6968C1B5A45F01DE95 /* Vendor/LAME/libmp3lame/gain_analysis.c */,
+				C944DE62DF3DB7D8465280B4 /* Vendor/LAME/libmp3lame/id3tag.c */,
+				55066547D31447A0B6272823 /* Vendor/LAME/libmp3lame/lame.c */,
+				7F50F587ADCCC8F65DCB218F /* Vendor/LAME/libmp3lame/mpglib_interface.c */,
+				B84156BD19EE4B6DFE527804 /* Vendor/LAME/libmp3lame/newmdct.c */,
+				F4A6A24C0DAFA439597C5378 /* Vendor/LAME/libmp3lame/presets.c */,
+				F6CD95B6278B4FC62D206F5D /* Vendor/LAME/libmp3lame/psymodel.c */,
+				8AA7DD269BF2295D920AE7AE /* Vendor/LAME/libmp3lame/quantize.c */,
+				9E1C642F0F0AFFD36864FEC4 /* Vendor/LAME/libmp3lame/quantize_pvt.c */,
+				FF493089852A45A6BD935FBC /* Vendor/LAME/libmp3lame/reservoir.c */,
+				3694603843ED43CEBE5AE0D5 /* Vendor/LAME/libmp3lame/set_get.c */,
+				A7B9B9FCD158312050A0CC60 /* Vendor/LAME/libmp3lame/tables.c */,
+				992E4ACED0979EEAAC17E572 /* Vendor/LAME/libmp3lame/takehiro.c */,
+				F6CA1014F69A02A66A9F8D6A /* Vendor/LAME/libmp3lame/util.c */,
+				C4B75AA11E43AC6265A4BDEC /* Vendor/LAME/libmp3lame/vbrquantize.c */,
+				3E216E6FEA4782A3B4E989DB /* Vendor/LAME/libmp3lame/version.c */,
+				55D40DD5BAFD33E41455546C /* Vendor/LAME/MP3Encoder.h */,
+				4479A0EEDEC4808A5BB15147 /* Vendor/LAME/COPYING */,
+				7C2976646F5A69599A3B0741 /* Vendor/LAME/LICENSE */,
+			);
+			name = MP3Encoder;
+			sourceTree = "<group>";
+		};
+		A024F06580C79B7582C3806A /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				8D4362F770337886E1D4A7E4 /* Assets.xcassets */,
+				BE157D6509A0DBCF40F63721 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		AA4969B211D51AF87F626DC3 /* Vendor/Jieli */ = {
+			isa = PBXGroup;
+			children = (
+				96621E9DB1290AEDB558F4F4 /* JLLogHelper.xcframework */,
+				3F4451FDE15CC1801FC13ACC /* JL_AdvParse.xcframework */,
+				5B02A422373806CDC3F67205 /* JL_HashPair.xcframework */,
+				11DFB802156D15AA0CD20916 /* JL_OTALib.xcframework */,
+			);
+			path = Vendor/Jieli;
+			sourceTree = "<group>";
+		};
+		B28B7AF69320201D1CF206EB = {
+			isa = PBXGroup;
+			children = (
+				858C4F3426D3C94B95CEBEAD /* MP3Encoder */,
+				A364121448143CF25F25F07A /* UI/DeviceFirmwareView.swift */,
+				1C48CE29E4E135EE62951B22 /* App */,
+				410188F9DC6E499FEC68BCF6 /* Core */,
+				160031ADBCC5D9376FD4C158 /* BLE */,
+				6535E22FD64924580060AA5F /* Data */,
+				C0E2252AFA1180F1B1FAB825 /* UI */,
+				A024F06580C79B7582C3806A /* Resources */,
+				156052F04525D0F710673CF0 /* Tests */,
+				AA4969B211D51AF87F626DC3 /* Vendor/Jieli */,
+				B16000000000000000000013 /* System/Library/Frameworks/SystemConfiguration.framework */,
+				B16000000000000000000014 /* System/Library/Frameworks/Security.framework */,
+				B16000000000000000000015 /* usr/lib/libz.tbd */,
+				B16000000000000000000016 /* usr/lib/libc++.tbd */,
+				5A349263041B6A939BD7831F /* UITests */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C0E2252AFA1180F1B1FAB825 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				3B0B49BE04ACC8A07AFBF9A7 /* AiViews.swift */,
+				2B1F2C4D5FFCC3D0A9C0C890 /* DeviceFilesView.swift */,
+				5D3913DA98A473462B112CBD /* DeviceSettingsView.swift */,
+				7C05230C16937DE54F9DAD28 /* DeviceView.swift */,
+				63CDD3537B8E139B236A132A /* FirmwareView.swift */,
+				2FCF10FBC470520CB6429E72 /* MineView.swift */,
+				9C2404165FC3E319580BCBAF /* PairingView.swift */,
+				DBD46687D1E03B65319E9A62 /* RecordingsView.swift */,
+				BCB286A769FDEF5BFF58FF77 /* RootView.swift */,
+				2FDC0E93F6D3BDFBA2800091 /* Style.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				224C7A51C972DA2E1EB6BBCC /* MP3Encoder.framework */,
+				38A007151ABE87CC01A5B6E9 /* SiBoEarbuds.app */,
+				B7480EC88B7F22D0A4757273 /* SiBoEarbudsTests.xctest */,
+				9B7BED31F6F48AD5D908B2BC /* SiBoEarbudsUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		2D6E0B15E3A184556737E85A /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				08B23CF805104FAB75C7AE42 /* Vendor/LAME/MP3Encoder.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		0A06C5E2DA34E686D888A695 /* SiBoEarbudsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D61E3363DEF3F4E448C68105 /* Build configuration list for PBXNativeTarget "SiBoEarbudsTests" */;
+			buildPhases = (
+				77A03FEE20FE96AD9384861E /* Sources */,
+				D3B235F91A6A17E951557FC2 /* Frameworks */,
+				D5C76E148680C094C001AC35 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E9FAD0C6CD43534327C0AF90 /* PBXTargetDependency */,
+			);
+			name = SiBoEarbudsTests;
+			productName = SiBoEarbudsTests;
+			productReference = B7480EC88B7F22D0A4757273 /* SiBoEarbudsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		0AD4B07A83E05DBD45B7FC37 /* SiBoEarbudsUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8F61EE21AC7579626934E0FF /* Build configuration list for PBXNativeTarget "SiBoEarbudsUITests" */;
+			buildPhases = (
+				F9ACDEB529017EFC18F5E60A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E9FAD0C6CD43534327C0AF90 /* PBXTargetDependency */,
+			);
+			name = SiBoEarbudsUITests;
+			productName = SiBoEarbudsUITests;
+			productReference = 9B7BED31F6F48AD5D908B2BC /* SiBoEarbudsUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		0E8A3AD980EC179856012B7E /* SiBoEarbuds */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C11D463C749DB5838E2C0E4 /* Build configuration list for PBXNativeTarget "SiBoEarbuds" */;
+			buildPhases = (
+				BCE16DD0260827ECF338C787 /* Sources */,
+				F178867DA2879CAE0F60630A /* Frameworks */,
+				0189424A5A60FED329FA868E /* Resources */,
+				C67FD61FD55C68AC3656237C /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				63791D4513742647522130C9 /* PBXTargetDependency */,
+			);
+			name = SiBoEarbuds;
+			productName = SiBoEarbuds;
+			productReference = 38A007151ABE87CC01A5B6E9 /* SiBoEarbuds.app */;
+			productType = "com.apple.product-type.application";
+		};
+		23EB4084A2E740D287F2397D /* MP3Encoder */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6762B735C890E3BF39B7075A /* Build configuration list for PBXNativeTarget "MP3Encoder" */;
+			buildPhases = (
+				2D6E0B15E3A184556737E85A /* Headers */,
+				CA92845197E6D86F6827377C /* Sources */,
+				94AF911CFC9B095450A08E04 /* Frameworks */,
+				83E9213FD0267322DAADE97D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MP3Encoder;
+			productName = MP3Encoder;
+			productReference = 224C7A51C972DA2E1EB6BBCC /* MP3Encoder.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0A06C5E2DA34E686D888A695 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 0E8A3AD980EC179856012B7E;
+					};
+					0E8A3AD980EC179856012B7E = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 793D6D7C60BD6329D6F91FDB /* Build configuration list for PBXProject "SiBoEarbuds" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh_CN,
+				en,
+				Base,
+			);
+			mainGroup = B28B7AF69320201D1CF206EB;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				23EB4084A2E740D287F2397D /* MP3Encoder */,
+				0E8A3AD980EC179856012B7E /* SiBoEarbuds */,
+				0A06C5E2DA34E686D888A695 /* SiBoEarbudsTests */,
+				0AD4B07A83E05DBD45B7FC37 /* SiBoEarbudsUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0189424A5A60FED329FA868E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B5E9FFD034004A10DDD3088 /* Assets.xcassets in Resources */,
+				41DB749F05B5A82984D4CCD5 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		83E9213FD0267322DAADE97D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A65230B6F7E53B39D8CCF9E8 /* Vendor/LAME/COPYING in Resources */,
+				E75B7386D45C13F7DCDB12BB /* Vendor/LAME/LICENSE in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5C76E148680C094C001AC35 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				71839173320D1ECC87A6D471 /* Tests/vectors.json in Resources */,
+				4FC6BE21A5C4AA52E018C8D7 /* Tests/relay-vectors.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		77A03FEE20FE96AD9384861E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6D9AC917F33D80E16D3050AA /* DeviceStatusTests.swift in Sources */,
+				753183C1D551F7B6E3697533 /* NavigationTests.swift in Sources */,
+				1EC2B3C350DD253A5B30D5CF /* FirmwareTests.swift in Sources */,
+				801AD71480308B9221B233A0 /* ProtocolTests.swift in Sources */,
+				BFCB9203BDC2DADC7C179FAF /* VoiceAndTransferTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BCE16DD0260827ECF338C787 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3D111FF2D4D80CB9B3D28628 /* UI/DeviceFirmwareView.swift in Sources */,
+				1E630D8DB07A15B47B30F1D8 /* OnlineFirmware.swift in Sources */,
+				7327F069E66D974547785282 /* LocalRecording.swift in Sources */,
+				E279B4F53D05C9246191D674 /* JoyInside.swift in Sources */,
+				7A43A60EBF747FD4E8094888 /* UserFacingError.swift in Sources */,
+				841FA77768FEFD5160206779 /* DeviceStatusSync.swift in Sources */,
+				73FE73A060A18DFE93F905A0 /* NavigationModel.swift in Sources */,
+				6647B957C0BCE26BFBFC83FE /* AppModel.swift in Sources */,
+				B16000000000000000000001 /* ServiceConfiguration.swift in Sources */,
+				D602586F01C6DAAF25500C62 /* FileProtocol.swift in Sources */,
+				406C3A681DD9A378345C7182 /* IntercomCall.swift in Sources */,
+				DC6ABF8A86A58FFD9A20E3A0 /* IntercomProtocol.swift in Sources */,
+				CD65B35AD2049DBFB8824881 /* V3Protocol.swift in Sources */,
+				60ECC8181E9185793EC30C38 /* VoiceFrames.swift in Sources */,
+				E3CDED208C6CD4ACA7C51577 /* BLEFileTransfer.swift in Sources */,
+				CB79206BD3C4366E9E22819E /* BLEManager.swift in Sources */,
+				4B5CE1811418F5F442994F36 /* FirmwareUpdater.swift in Sources */,
+				F99E36328DAFD2524AF2F557 /* VoiceHost.swift in Sources */,
+				C0F54F795993E9A0D746935A /* AiService.swift in Sources */,
+				20040D03E05B4B0DBFA32E39 /* Cloud.swift in Sources */,
+				AFD03670376837748FC2A71E /* FirmwareStore.swift in Sources */,
+				C7AFE24F9BD50276912471AF /* IntercomSession.swift in Sources */,
+				CD2C6083FC46C8ABE612133A /* Models.swift in Sources */,
+				50E49D427CD642F1FF56CC78 /* Recordings.swift in Sources */,
+				C8E4F8E79930E2C3954AA8DA /* VoiceNetwork.swift in Sources */,
+				11F4A2CFA5873B6829D8516C /* AiViews.swift in Sources */,
+				D8ED1A8011E968B4592509F4 /* DeviceFilesView.swift in Sources */,
+				C9A0CCED3ED579A7236D9636 /* DeviceSettingsView.swift in Sources */,
+				626CACA594E7D0F9232DE65E /* DeviceView.swift in Sources */,
+				7EA1E1D2F8AE889F0F92ED72 /* FirmwareView.swift in Sources */,
+				D28B6C6914D054B1A5C387A4 /* MineView.swift in Sources */,
+				F12D308A5B1CE991FB56A762 /* PairingView.swift in Sources */,
+				5C35995D8AA72D9F374261D6 /* RecordingsView.swift in Sources */,
+				CB88502DFAF5F36D7DED0F29 /* RootView.swift in Sources */,
+				599A3C2E882683F7E9B789F9 /* Style.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA92845197E6D86F6827377C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				63E471C11775F353466C377A /* Vendor/LAME/MP3Encoder.c in Sources */,
+				5C0175BEA72218258FE31B6D /* Vendor/LAME/libmp3lame/VbrTag.c in Sources */,
+				740AA782EF7A02BBE4876189 /* Vendor/LAME/libmp3lame/bitstream.c in Sources */,
+				2486C86B412677CBDF7A8651 /* Vendor/LAME/libmp3lame/encoder.c in Sources */,
+				D49157CCFD7C818BDE9D5806 /* Vendor/LAME/libmp3lame/fft.c in Sources */,
+				87567684A876E1B02CA19E55 /* Vendor/LAME/libmp3lame/gain_analysis.c in Sources */,
+				6E18F4969DD84705C556C70E /* Vendor/LAME/libmp3lame/id3tag.c in Sources */,
+				C1833B0842E8A1917944C2E5 /* Vendor/LAME/libmp3lame/lame.c in Sources */,
+				80B6A28BFD8BFF7280DB87D1 /* Vendor/LAME/libmp3lame/mpglib_interface.c in Sources */,
+				F42F7C0AEB4F2CE7D2144BFA /* Vendor/LAME/libmp3lame/newmdct.c in Sources */,
+				7883886444A76A225CD2F22F /* Vendor/LAME/libmp3lame/presets.c in Sources */,
+				81A4341FD358024064A0738A /* Vendor/LAME/libmp3lame/psymodel.c in Sources */,
+				D59F1EEAA661F6408061F6F5 /* Vendor/LAME/libmp3lame/quantize.c in Sources */,
+				780B579CD436364916CFF51F /* Vendor/LAME/libmp3lame/quantize_pvt.c in Sources */,
+				787C4892F3802F375B7EC53B /* Vendor/LAME/libmp3lame/reservoir.c in Sources */,
+				292182CBB854DF43C211537C /* Vendor/LAME/libmp3lame/set_get.c in Sources */,
+				F28647AACB175FFD937EA127 /* Vendor/LAME/libmp3lame/tables.c in Sources */,
+				DB036B4358C623A8E4FED965 /* Vendor/LAME/libmp3lame/takehiro.c in Sources */,
+				796B71338237BD13D3138D5B /* Vendor/LAME/libmp3lame/util.c in Sources */,
+				1032B6848E9714421E33A9A3 /* Vendor/LAME/libmp3lame/vbrquantize.c in Sources */,
+				A85504E08E3123A0B5EFD093 /* Vendor/LAME/libmp3lame/version.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F9ACDEB529017EFC18F5E60A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4229132791434F643157E07F /* UITests/NavigationTests.swift in Sources */,
+				5E4A21D2EBC995139CFCF9DF /* UITests/ScreenTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		63791D4513742647522130C9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 23EB4084A2E740D287F2397D /* MP3Encoder */;
+			targetProxy = 38462371BF9CCBC88E676D95 /* PBXContainerItemProxy */;
+		};
+		E9FAD0C6CD43534327C0AF90 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0E8A3AD980EC179856012B7E /* SiBoEarbuds */;
+			targetProxy = D799BAE6088A90139B415FCC /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		393D46F43650EFF47D010A6A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4B52C4BC7479975E5B1BBC79 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SiBoEarbuds.app/SiBoEarbuds";
+			};
+			name = Debug;
+		};
+		692F1A68CDCE71DE338705D9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		76FC16BE25C58FF8491BB828 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		89D5AEA7E2210159E6F4212F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SiBoEarbuds;
+			};
+			name = Release;
+		};
+		C08F1534F06EA574653FD4BB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_TESTABILITY = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		ECE7544CE5C5C514367F2D3D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"HAVE_CONFIG_H=1",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/LAME",
+					"$(SRCROOT)/Vendor/LAME/include",
+					"$(SRCROOT)/Vendor/LAME/libmp3lame",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds.mp3encoder;
+				PRODUCT_NAME = MP3Encoder;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F1BCEA54A3F214AE16D27D64 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"HAVE_CONFIG_H=1",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/LAME",
+					"$(SRCROOT)/Vendor/LAME/include",
+					"$(SRCROOT)/Vendor/LAME/libmp3lame",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds.mp3encoder;
+				PRODUCT_NAME = MP3Encoder;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F3B3A7907C61FE8568E71BDF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SiBoEarbuds;
+			};
+			name = Debug;
+		};
+		FBEB5B9A57276ACAA3DF20F0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1203;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = org.example.SiBoEarbuds.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SiBoEarbuds.app/SiBoEarbuds";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0C11D463C749DB5838E2C0E4 /* Build configuration list for PBXNativeTarget "SiBoEarbuds" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				692F1A68CDCE71DE338705D9 /* Debug */,
+				76FC16BE25C58FF8491BB828 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6762B735C890E3BF39B7075A /* Build configuration list for PBXNativeTarget "MP3Encoder" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ECE7544CE5C5C514367F2D3D /* Debug */,
+				F1BCEA54A3F214AE16D27D64 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		793D6D7C60BD6329D6F91FDB /* Build configuration list for PBXProject "SiBoEarbuds" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				393D46F43650EFF47D010A6A /* Debug */,
+				C08F1534F06EA574653FD4BB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8F61EE21AC7579626934E0FF /* Build configuration list for PBXNativeTarget "SiBoEarbudsUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F3B3A7907C61FE8568E71BDF /* Debug */,
+				89D5AEA7E2210159E6F4212F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D61E3363DEF3F4E448C68105 /* Build configuration list for PBXNativeTarget "SiBoEarbudsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B52C4BC7479975E5B1BBC79 /* Debug */,
+				FBEB5B9A57276ACAA3DF20F0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}
