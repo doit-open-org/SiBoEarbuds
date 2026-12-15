@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import OSLog
 import UIKit
 
 @MainActor protocol VoiceLink: AnyObject {
@@ -22,6 +23,7 @@ struct VoiceSnapshot {
   var owner: UInt8 = 0
   var ai = "空闲"
   var aiText = ""
+  var subtitles: [VoiceLine] = []
   var registered = false
   var peer = false
   var call = 0
@@ -46,8 +48,12 @@ struct VoiceSnapshot {
   private var ai: AIConversation?
   private var backend: UInt8 = 0
   private var mcp = Data()
-  var onHello: ((VoiceHello) -> Void)?
+  var resolveJoy: ((VoiceHello) async throws -> JoyInsideSession.Grant)?
   var makeRecorder: (() -> LocalCallRecorder)?
+  var onCallRecordingChanged: (() -> Void)?
+  #if DEBUG
+  private static let recordingLog = Logger(subsystem: "org.example.SiBoEarbuds", category: "EarbudStatus")
+  #endif
   private var recorder: LocalCallRecorder?
   private var ic: IntercomSession?
   private var down = VoiceDownlink()
@@ -59,13 +65,14 @@ struct VoiceSnapshot {
   private var helloTask: Task<Void, Never>?
   private var routeEpoch = 0
   private var closed = false
+  var realtime: () -> Bool = { false }
   private let enabledFeatures: UInt8
   private var wantFeatures: UInt8 = 0
   private var pairID: UInt32 = 0
   private(set) var snapshot = VoiceSnapshot()
   var onChange: ((VoiceSnapshot) -> Void)?
   var active: Bool { !closed && snapshot.features != 0 && snapshot.route == 2 }
-  init(link: VoiceLink, features: UInt8 = 7, relayFactory: @escaping @MainActor () -> RelayPort = { UDPRelay() }, conversationFactory: ((VoiceHello,UInt8) -> AIConversation)? = nil) {
+  init(link: VoiceLink, features: UInt8 = 15, relayFactory: @escaping @MainActor () -> RelayPort = { UDPRelay() }, conversationFactory: ((VoiceHello,UInt8) -> AIConversation)? = nil) {
     self.enabledFeatures = features
     self.link = link; self.relayFactory = relayFactory; self.conversationFactory = conversationFactory
   }
@@ -100,9 +107,7 @@ struct VoiceSnapshot {
         guard !self.closed else { return }
         let info = try VoiceHello(body)
         let was = self.active
-        let firstHello = self.info == nil && features != 0
         self.info = info; self.snapshot.hello = true; self.snapshot.features = features & info.features
-        if firstHello { self.onHello?(info) }
         self.pairID = info.pair; self.snapshot.error = ""
         self.helloInFlight = false
         self.applyRoute(self.routeEpoch == epoch ? info.route : self.snapshot.route, was: was)
@@ -129,6 +134,8 @@ struct VoiceSnapshot {
     guard let info = info, wantFeatures != 0 else { return }
     if snapshot.features & 1 != 0, ai == nil {
       let session = makeAI(info)
+      if let chat = session as? XiaozhiSession { chat.realtime = realtime; chat.subtitle = subtitleSink }
+      if let chat = session as? JoyInsideSession { chat.realtime = realtime; chat.subtitle = subtitleSink }
       session.control = { [weak self] event, text in self?.aiControl(event, text) }
       session.downlink = { [weak self] data in
         guard let self = self, self.active else { return }
@@ -143,7 +150,7 @@ struct VoiceSnapshot {
       session.onChange = { [weak self] in self?.changed() }
       ai = session
     }
-    if snapshot.features & 4 != 0, recorder == nil { recorder = makeRecorder?() }
+    if snapshot.features & 12 != 0, recorder == nil { recorder = makeRecorder?() }
     if snapshot.features & 2 != 0, ic == nil {
       let session = IntercomSession(info: info, pair: pairID, relay: relayFactory())
       session.control = { [weak self] state, reason, codec, callID, done in
@@ -167,10 +174,19 @@ struct VoiceSnapshot {
     }
     sendState()
   }
+  private var subtitleSink: (Bool,String) -> Void {
+    { [weak self] user, text in
+      guard let self, !text.isEmpty else { return }
+      self.snapshot.subtitles.append(VoiceLine(user:user,text:text))
+      if self.snapshot.subtitles.count > 100 { self.snapshot.subtitles.removeFirst() }
+      self.changed()
+    }
+  }
   private func makeAI(_ info: VoiceHello) -> AIConversation {
     if let factory = conversationFactory { return factory(info,backend) }
     if backend == 1 {
       let value = JoyInsideSession(info:info)
+      if let resolveJoy { value.resolveDevice = { try await resolveJoy(info) } }
       value.downFrameMax = max(1,min(255,min(link.dataLimit,info.mediaLimit) - 6))
       return value
     }
@@ -245,10 +261,22 @@ struct VoiceSnapshot {
       guard active, let part = fields[14], mcp.count + part.count <= 64 * 1024 else { mcp = Data(); return }
       mcp.append(part)
       if fields[15]?.first != 1 { if let text = String(data:mcp,encoding:.utf8) { ai?.sendMCP(text) }; mcp = Data() }
+    case 0x15:
+      if let text = fields[0x12].flatMap({ String(data:$0,encoding:.utf8) }) { subtitleSink(fields[0x11]?.first == 0,text) }
     case 0x11: ai?.listen()
     case 0x12: ai?.abort()
     case 0x13: ai?.close()
-    case 0x30, 0x31: if active { recorder?.event(fields) }
+    case 0x30, 0x31:
+      let wasRecording = recorder?.recordingCall == true
+      if active { recorder?.event(fields) }
+      let recording = recorder?.recordingCall == true
+      #if DEBUG
+      let name = event == 0x30 ? "REC_START" : "REC_END"
+      let registered = ic?.registered == true
+      let route = snapshot.route
+      Self.recordingLog.debug("CALL_REC \(name, privacy: .public) route=\(route) registered=\(registered) capturing=\(recording)")
+      #endif
+      if wasRecording != recording { onCallRecordingChanged?() }
     default: if active, wantFeatures != 0 { ic?.deviceEvent(fields) }
     }
     changed()
@@ -316,7 +344,7 @@ struct VoiceSnapshot {
   @Published var snapshots: [String: VoiceSnapshot] = [:]
   @Published var networkAvailable = true
   private var hosts: [String: VoiceHost] = [:]
-  var onHello: ((String, VoiceHello) -> Void)?
+  weak var joy: JoyAccount?
   var makeRecorder: ((String) -> LocalCallRecorder)?
   private var hosting = true
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
@@ -338,9 +366,16 @@ struct VoiceSnapshot {
     let features = ServiceConfiguration.voiceFeatures
     guard features != 0 else { return }
     let host = VoiceHost(link: link, features: features), mac = link.mac
+    host.realtime = { [weak link] in link?.manager.store.snapshot(mac).flag(102) == true }
     hosts[mac] = host
     if let factory = makeRecorder { host.makeRecorder = { factory(mac) } }
-    host.onHello = { [weak self] info in self?.onHello?(mac,info) }
+    host.onCallRecordingChanged = { [weak link] in
+      Task { await link?.refreshCallState() }
+    }
+    host.resolveJoy = { [weak joy] info in
+      guard let joy else { throw V3Error.disconnected }
+      return try await joy.resolve(deviceID:info.string(4))
+    }
     host.onChange = { [weak self, weak host] state in
       guard let self = self, let host = host, self.hosts[mac] === host else { return }
       self.snapshots[mac] = state
@@ -350,20 +385,42 @@ struct VoiceSnapshot {
   func reattach(_ links: [DeviceLink]) { for mac in Array(hosts.keys) { detach(mac) }; for link in links { attach(link) } }
   func detach(_ mac: String) { let host = hosts.removeValue(forKey: mac); host?.stop(); snapshots.removeValue(forKey: mac) }
   func setHosting(_ enabled: Bool) {
-    if !enabled, !hosts.isEmpty, backgroundTask == .invalid {
-      backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "让出语音通道") { [weak self] in
-        Task { @MainActor in self?.endBackgroundTask() }
-      }
-      backgroundEnd = Task { [weak self] in
-        do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
-        self?.endBackgroundTask()
+    if enabled {
+      endBackgroundTask()
+      applyHosting(true)
+      return
+    }
+    guard hosting, backgroundEnd == nil else { return }
+    guard !hosts.isEmpty else { applyHosting(false); return }
+    // 跳转系统设置后快速返回时不切换语音通道。iOS 若提前收回执行时间，立即让出。
+    backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "让出语音通道") { [weak self] in
+      Task { @MainActor in
+        guard let self, self.backgroundTask != .invalid else { return }
+        self.applyHosting(false)
+        self.endBackgroundTask()
       }
     }
-    hosting = enabled; for host in hosts.values { host.setHosting(enabled) }
-    if enabled { endBackgroundTask() }
+    guard backgroundTask != .invalid else { applyHosting(false); return }
+    backgroundEnd = Task { [weak self] in
+      do { try await Task.sleep(nanoseconds:15_000_000_000) } catch { return }
+      self?.applyHosting(false)
+      // 留出发送 VOICE_HELLO 和处理设备应答的时间。
+      do { try await Task.sleep(nanoseconds:5_000_000_000) } catch { return }
+      self?.endBackgroundTask()
+    }
+  }
+  private func applyHosting(_ enabled: Bool) {
+    hosting = enabled
+    for host in hosts.values { host.setHosting(enabled) }
   }
   private func endBackgroundTask() {
     backgroundEnd?.cancel(); backgroundEnd = nil
     if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask); backgroundTask = .invalid }
   }
+}
+
+struct VoiceLine: Identifiable, Equatable {
+  let id = UUID()
+  let user: Bool
+  let text: String
 }

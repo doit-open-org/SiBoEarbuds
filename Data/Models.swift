@@ -5,6 +5,7 @@ import Security
 struct SavedDevice: Codable, Identifiable, Equatable {
   var mac: String
   var pid: String
+  var knownDps: Set<UInt8>?
   var nickname = ""
   var skin = ""
   var peripheralID = ""
@@ -19,9 +20,9 @@ struct SavedDevice: Codable, Identifiable, Equatable {
   var syncedUserID: String? = nil
   var metaSynced: Bool? = false
   var id: String { mac }
-  var displayName: String { nickname.isEmpty ? (pid == "EARP02" ? "智能耳机 Pro" : "智能耳机") : nickname }
+  var displayName: String { nickname.isEmpty ? (pid == "EARP03" ? "智能耳机 Lite" : pid == "EARP02" ? "智能耳机 Pro" : "智能耳机") : nickname }
   var actualSkin: String { pid == "EARP02" ? "black" : (skin == "black" ? "black" : "white") }
-  func image(_ part: String) -> String { "\(pid.lowercased())-\(part)-\(actualSkin)" }
+  func image(_ part: String) -> String { "\(pid == "EARP03" ? "earp01" : pid.lowercased())-\(part)-\(actualSkin)" }
 }
 struct NearbyDevice: Identifiable {
   let advertisement: Advertisement
@@ -53,6 +54,7 @@ enum EarBattery: Equatable {
   }
 }
 struct DeviceSnapshot {
+  var recordingSince: [UInt8: TimeInterval] = [:]
   var status = "未连接"
   var online = false
   var values: [UInt8: DPValue] = [:]
@@ -81,10 +83,11 @@ struct DeviceSnapshot {
     return value ? labels.yes : labels.no
   }
   mutating func resetConnection(status: String, error: String? = nil, clearReportedState: Bool = false) {
+    recordingSince.removeAll()
     self.status = status; self.error = error; online = false
     // BLE loss does not assert TWS, BR/EDR or PAN loss. Retain their last reported values,
     // with inactive indicators, until a new connection begins collecting fresh data.
-    let ids: [UInt8] = clearReportedState ? [1,2,5,64,65,66,67,68,70,71,72,74,80,81,82,83,84,85,86,87,88] : [5,70,71,72,74,80]
+    let ids: [UInt8] = clearReportedState ? [1,2,5,64,65,66,67,68,70,71,72,74,80,81,82,83,84,85,86,87,88,90,91,92,93,95,96,97,98,102] : [5,70,71,72,74,80,91,92,93,95,96]
     for id in ids { values.removeValue(forKey: id) }
   }
 }
@@ -100,20 +103,29 @@ final class SecureStore {
     guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess else { return nil }
     return value as? Data
   }
-  @discardableResult static func set(_ key: String, _ data: Data) -> Bool {
+  @discardableResult static func set(_ key: String, _ data: Data, background: Bool = false) -> Bool {
     let q: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "org.example.SiBoEarbuds",
       kSecAttrAccount as String: key,
     ]
     let attr: [String: Any] = [
       kSecValueData as String: data,
-      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+      kSecAttrAccessible as String: background ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
     ]
     let result = SecItemUpdate(q as CFDictionary, attr as CFDictionary)
     if result == errSecItemNotFound {
       return SecItemAdd(q.merging(attr) { _, new in new } as CFDictionary, nil) == errSecSuccess
     }
     return result == errSecSuccess
+  }
+  static func setBindingAccess(_ mac: String, background: Bool) -> Bool {
+    let q: [String:Any] = [
+      kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "org.example.SiBoEarbuds",
+      kSecAttrAccount as String: "bind-" + mac,
+    ]
+    let protection = background ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    let result = SecItemUpdate(q as CFDictionary, [kSecAttrAccessible as String:protection] as CFDictionary)
+    return result == errSecSuccess || result == errSecItemNotFound
   }
   static func remove(_ key: String) {
     let q: [String: Any] = [
@@ -125,6 +137,33 @@ final class SecureStore {
 }
 @MainActor final class DeviceRepository: ObservableObject {
   let isDemo: Bool
+  @Published private(set) var backgroundConnection = true
+  // 仅耳机鉴权密钥需在锁屏后可读。登录凭证始终保持原有的解锁保护。
+  func configureBackground(_ enabled: Bool) {
+    backgroundConnection = enabled
+    guard !isDemo else { return }
+    UserDefaults.standard.set(enabled, forKey:"ble-background")
+    updateBindingAccess()
+  }
+  func updateBindingAccess() {
+    guard !isDemo, UserDefaults.standard.object(forKey:"ble-key-access") as? Bool != backgroundConnection else { return }
+    // 首次启动可能由锁屏蓝牙恢复触发。仅修改保护级别，未能访问时留到下一次解锁。
+    for d in devices {
+      guard SecureStore.setBindingAccess(d.mac,background:backgroundConnection) else {
+        UserDefaults.standard.removeObject(forKey:"ble-key-access")
+        notice = "部分耳机密钥保护设置未更新，解锁后回到 App 将再次尝试"
+        return
+      }
+    }
+    UserDefaults.standard.set(backgroundConnection,forKey:"ble-key-access")
+  }
+  @Published private var selectedMAC: String?
+  var activeDevice: SavedDevice? { selectedMAC.flatMap(device) ?? devices.first }
+  func select(_ mac: String) {
+    guard device(mac) != nil else { return }
+    selectedMAC = mac
+    if !isDemo { UserDefaults.standard.set(mac, forKey: "active-device-v3") }
+  }
   @Published var devices: [SavedDevice] = []
   @Published var snapshots: [String: DeviceSnapshot] = [:]
   @Published var notice = ""
@@ -147,13 +186,16 @@ final class SecureStore {
         1: .int(84), 2: .bool(false), 13: .int(300), 64: .int(84), 65: .int(76),
         66: .enumeration(1), 67: .enumeration(1), 68: .enumeration(1),
         69: .int(Int32(bitPattern: 0x1C0A_0002)), 70: .enumeration(2), 71: .bool(true),
-        73: .bool(false), 74: .enumeration(0), 76: .enumeration(1), 77: .enumeration(6),
+        72: .bool(false), 73: .bool(false), 74: .enumeration(0), 76: .enumeration(1), 77: .enumeration(6),
         78: .enumeration(3), 79: .enumeration(1), 80: .enumeration(2),
       ]
       snapshots[mac] = snap
       if ProcessInfo.processInfo.arguments.contains("--ui-modern-firmware") {
-        snapshots[mac]?.values.merge([81:.enumeration(0),82:.bool(true),83:.bool(true),84:.enumeration(0),85:.enumeration(3),86:.enumeration(0),87:.int(0x010000),88:.int(-2)],uniquingKeysWith: { _,new in new })
+        snapshots[mac]?.values.merge([81:.enumeration(0),82:.bool(true),83:.bool(true),84:.enumeration(0),85:.enumeration(3),86:.enumeration(0),87:.int(0x010000),88:.int(-2),
+          90:.bool(true),92:.bool(false),94:.enumeration(0),95:.enumeration(1),96:.enumeration(2),
+          97:.raw(EarbudEQ().encoded),98:.bool(true),99:.enumeration(0),100:.bool(false),101:.bool(false),102:.bool(false)],uniquingKeysWith: { _,new in new })
       }
+      devices[0].knownDps = snapshots[mac].map { Set($0.values.keys) }
       if ProcessInfo.processInfo.arguments.contains("--ui-battery-missing-left") {
         snapshots[mac]?.values.removeValue(forKey: 64); snapshots[mac]?.values[65] = .int(91)
       }
@@ -180,6 +222,8 @@ final class SecureStore {
       if ProcessInfo.processInfo.arguments.contains("--ui-empty") { devices = []; snapshots = [:] }
       return
     }
+    backgroundConnection = UserDefaults.standard.object(forKey:"ble-background") as? Bool ?? true
+    selectedMAC = UserDefaults.standard.string(forKey: "active-device-v3")
     if let data = UserDefaults.standard.data(forKey: "devices-v3"),
       let values = try? JSONDecoder().decode([SavedDevice].self, from: data)
     {
@@ -208,6 +252,10 @@ final class SecureStore {
   }
   func remove(_ mac: String) {
     devices.removeAll { $0.mac == mac }
+    if selectedMAC == mac {
+      selectedMAC = devices.first?.mac
+      if !isDemo { UserDefaults.standard.set(selectedMAC, forKey: "active-device-v3") }
+    }
     snapshots.removeValue(forKey: mac)
     if !isDemo { SecureStore.remove("bind-" + mac) }
     persist()
@@ -219,14 +267,34 @@ final class SecureStore {
     }
   }
   func setKey(_ key: Data, for mac: String) throws {
-    guard key.count == 16, SecureStore.set("bind-" + mac, key) else {
+    guard key.count == 16, SecureStore.set("bind-" + mac, key, background:backgroundConnection) else {
       throw V3Error.invalidState("无法安全保存绑定密钥")
     }
   }
   func key(_ mac: String) -> Data? { SecureStore.get("bind-" + mac) }
   func apply(_ mac: String, values: [UInt8: DPValue]) {
-    updateSnapshot(mac) { $0.values.merge(values) { _, new in new } }
-    if let id = values[75]?.stringValue { modify(mac) { $0.aiDeviceID = id } }
+    // DP6 为只读设备名称，全量读取携带。固件换版后以这次能力表为准。
+    let full = values[6] != nil
+    var valid = values
+    if let raw = values[97], EarbudEQ(raw) == nil { valid.removeValue(forKey: 97) }
+    updateSnapshot(mac) { state in
+      if full {
+        for id: UInt8 in [87,88,90,92,95,96,97,98,102] where values[id] == nil { state.values.removeValue(forKey:id) }
+      }
+      state.values.merge(valid) { _, new in new }
+      state.syncRecordingTime(valid, now: ProcessInfo.processInfo.systemUptime)
+    }
+    guard let device = device(mac) else { return }
+    let known = (full ? Set<UInt8>() : device.knownDps ?? []).union(values.keys)
+    let identity = values[75]?.stringValue?.uppercased() ?? ""
+    let changed = AiService.valid(identity,mac:mac) && identity != device.aiDeviceID.uppercased()
+    if device.knownDps != known || changed {
+      modify(mac) {
+        $0.knownDps = known
+        // TWS 重新配对可能改变 MAC，DP75 只校验格式，变化时随绑定记录补报。
+        if changed { $0.aiDeviceID = identity; $0.pendingBind = true; $0.jdUser = nil }
+      }
+    }
   }
 }
 extension Data {

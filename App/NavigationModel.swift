@@ -6,6 +6,13 @@ enum AppRoute: Hashable {
   case about
   case profile
   case device(String)
+  case feature(String, EarbudFeature)
+  case sound(String)
+  case gestures(String)
+  case deviceInfo(String)
+  case roleLibrary
+  case jdRoles(String)
+  case memoFiles(String?)
   case deviceSettings(String)
   case pairing(String)
   case voice(String)
@@ -18,10 +25,11 @@ enum AppRoute: Hashable {
 
   var requiredDevice: String? {
     switch self {
-    case .device(let mac), .deviceSettings(let mac), .pairing(let mac), .voice(let mac),
+    case .feature(let mac,_), .sound(let mac), .gestures(let mac), .deviceInfo(let mac), .jdRoles(let mac),
+      .device(let mac), .deviceSettings(let mac), .pairing(let mac), .voice(let mac),
       .aiSettings(let mac), .aiHistory(let mac), .deviceFiles(let mac), .deviceFirmware(let mac): return mac
     // Cloud recordings survive unbinding; firmware can select another saved device.
-    case .scan, .about, .profile, .recordings, .firmware: return nil
+    case .scan, .roleLibrary, .about, .profile, .recordings, .memoFiles, .firmware: return nil
     }
   }
 }

@@ -7,11 +7,17 @@ Leave all variables unset for local Bluetooth control. The simulator demo uses `
 | Variable | Effect / 作用 |
 | --- | --- |
 | `SIBO_API_BASE` | HTTPS origin for account, product, pairing, firmware and recording APIs, e.g. `https://api.example.org`。账号、产品、对讲配对、固件和录音服务 |
+| `SIBO_TEST_API_BASE` | Optional second HTTPS API origin for development. Switching takes effect on relaunch and requires signing in again. 可选的测试后端，切换后完整重启并重新登录。 |
 | `SIBO_AI_BASE` | HTTPS origin for Xiaozhi-compatible configuration, history and voice bootstrap。小智兼容配置、历史与语音会话入口 |
 | `SIBO_VOICE_HOST` | `1` enables negotiation on devices with capability bit 11 when at least one feature is configured。启用手机语音主机协商 |
 | `SIBO_RELAY_HOST` | UDP relay host for intercom。对讲中继主机名或 IP，不含协议前缀 |
 | `SIBO_RELAY_PORT` | UDP port, default 9100。对讲端口，默认 9100 |
 | `SIBO_LOCAL_RECORDING` | `1` offers mixed Opus recording when hosting。启用手机语音主机时声明本地混音录音能力 |
+
+> [!CAUTION]
+> **京东凭证严禁外泄。** 签名、设备激活、解除绑定与归属校验由自有后端完成。请勿将长期凭证写入客户端、共享配置、测试、日志、文档或提交记录。应用只在建立会话时申请短期令牌。
+>
+> Keep JoyInside credentials on your server. Verify ownership there and handle signing, activation and unbinding there. Never embed long-lived keys in the app, test fixtures or repository. Issue a short-lived token per session.
 
 ### Account API · 账号服务
 
@@ -30,8 +36,25 @@ When hosting is enabled, the app offers AI if either API or AI base is set, inte
 - **Intercom / 对讲** — [IntercomSession.swift](../Data/IntercomSession.swift) and [relay packets](Protocol.en.md#udp-relay) cover registration, signaling and audio forwarding. The example UDP transport is unencrypted. 请在可信测试网络使用，配对码由兼容后端分配。
 - **Recording / 录音** — [LocalRecording.swift](../Data/LocalRecording.swift) converts C7 Opus frames to MP3. DP 73 controls automatic recording separately. When cloud sync is enabled, recording metadata can be reported. 本地录音能力与 DP 73 自动录音开关相互独立。录音前应获得许可。云端录音下载和元数据同步依赖后端。
 
+### JoyInside roles · 京东角色管理
+
+The following routes are a sample gateway contract under `/api/v1/voice/joyinside`. Authenticate every route with the app account. Verify permissions on the server for every device, bot, role and image. Use the authenticated account to determine ownership.
+
+以下接口由接入方实现，使用应用账号鉴权。服务端应从登录状态确定用户身份，逐项验证设备和角色归属。客户端使用 [JoyAccount](../Data/JoyInside.swift) 和 [角色编辑页](../UI/JDRolesView.swift) 调用这些接口。
+
+| Method and route | Request and response / 请求与响应 |
+| --- | --- |
+| `POST /session` | `deviceId` → `botId`, `accessToken`. Validate ownership and activate if needed before issuing the grant. 核验归属，按需激活后签发短期授权。 |
+| `GET /account` | Return a numeric role-owner `id`. 返回角色所属账号数字 ID。 |
+| `POST /bot` | `mac` → `botId` for an authorized device. 只返回本账号已授权设备的机器人标识。 |
+| `GET /roles/list`, `/roles/bot/{id}`, `/roles/template/list`, `/roles/timbre/list` | Return the result under `data`. 分别返回角色列表、当前角色、模板和音色。 |
+| `POST /roles`, `PUT /roles`, `DELETE /roles/{id}`, `POST /roles/bind` | Create, edit, delete or select a role. 创建、编辑、删除或选择角色。 |
+| `POST /roles/upload` | Send Base64 JPEG in `jpeg` and return an HTTPS image URL in `data`. 接收头像并返回 HTTPS 图片地址。 |
+
 ### Firmware · 固件
 
 [OnlineFirmware.swift](../Data/OnlineFirmware.swift) reads `/api/v1/firmware/latest?pid=…` and verifies the downloaded SHA-256. [FirmwareUpdater.swift](../BLE/FirmwareUpdater.swift) uses the bundled Jieli SDK. Test only with the correct vendor-supplied image. The optional local HTTP receiver is for trusted LANs.
 
-在线升级依赖固件查询和下载服务。使用本地升级前请确认型号、固件来源和电量。仓库不提供固件镜像。仅在可信局域网内按需开启 HTTP 接收，传输结束后关闭。
+The default is sequential OTA. Optional simultaneous OTA uses a deprecated independent manager initializer for the second earbud. Verify SDK and hardware compatibility before use. The selection is temporary.
+
+默认逐耳升级。双耳并行开关仅对本次操作生效，副耳使用已弃用的独立管理器初始化接口，需在目标硬件上验证 SDK 兼容性。在线升级依赖固件查询和下载服务。使用本地升级前请确认型号、固件来源和电量。仓库不提供固件镜像。仅在可信局域网内按需开启 HTTP 接收，传输结束后关闭。

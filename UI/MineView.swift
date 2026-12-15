@@ -1,8 +1,20 @@
 import SwiftUI
 import UIKit
 
+private struct AccountAvatar: View {
+  let size: CGFloat
+  var body: some View {
+    Image(systemName:"person.fill").font(.system(size:size/2)).foregroundColor(Design.primary)
+      .frame(width:size,height:size).background(Design.primary.opacity(0.1)).clipShape(Circle())
+      .accessibilityLabel("账号头像")
+  }
+}
+
 @MainActor struct MineView: View {
   let app: AppModel
+  @EnvironmentObject private var navigation: NavigationModel
+  @State private var panelAddress = ""
+  @State private var editingPanel = false
   @ObservedObject private var store: DeviceRepository
   @ObservedObject private var cloud: Cloud
   init(app: AppModel) { self.app = app; _store = ObservedObject(wrappedValue: app.store); _cloud = ObservedObject(wrappedValue: app.cloud) }
@@ -12,29 +24,59 @@ import UIKit
       NavigationLink(value: AppRoute.profile) {
         Card {
           HStack(spacing: 14) {
-            Image(systemName: "person.fill").font(.system(size: 24)).foregroundColor(Design.primary)
-              .frame(width: 54, height: 54).background(Design.primary.opacity(0.1)).clipShape(Circle())
+            AccountAvatar(size:52)
             VStack(alignment: .leading, spacing: 6) {
               Text(cloud.displayName).font(.system(size: 17, weight: .semibold)).foregroundColor(Design.text)
               Text("个人信息").font(.system(size: 12)).foregroundColor(Design.sub)
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundColor(Design.muted)
-          }
-        }
+          }.contentShape(Rectangle())
+        }.contentShape(Rectangle())
       }.buttonStyle(.plain)
       ErrorBanner(text: cloud.error)
-      Card(flush: true) {
-        NavigationLink(value: AppRoute.recordings(nil)) {
-          Row(title: "通话录音", subtitle: "本地录音与云端录音") { Image(systemName: "chevron.right").foregroundColor(Design.muted) }
-        }.buttonStyle(.plain)
+      Card {
+        Toggle(isOn:Binding(get:{store.backgroundConnection},set:{app.setBackgroundConnection($0)})) {
+          VStack(alignment:.leading,spacing:4) {
+            Text("后台连接").font(.subheadline.bold())
+            Text("锁屏后保持连接，回连由 iOS 调度").font(.caption).foregroundColor(Design.sub)
+          }
+        }.accessibilityLabel("后台连接")
       }
-      NavigationLink(value: AppRoute.about) {
-        Card(flush: true) { Row(title: "关于") { Image(systemName: "chevron.right").foregroundColor(Design.muted) } }
-      }.buttonStyle(.plain)
       NavigationLink(value: AppRoute.firmware(nil)) {
-        Card(flush: true) { Row(title: "杰理 OTA", subtitle: "本地固件与局域网传输") { Image(systemName: "chevron.right").foregroundColor(Design.muted) } }
+        Card(flush:true) { Row(title:"杰理 OTA",subtitle:"本地固件与局域网传输") { Image(systemName:"chevron.right").foregroundColor(Design.muted) } }
       }.buttonStyle(.plain)
+      Card(flush: true) {
+        VStack(spacing:0) {
+          NavigationLink(value: AppRoute.recordings(nil)) {
+            Row(title: "通话录音") { Image(systemName: "chevron.right").foregroundColor(Design.muted) }
+          }.buttonStyle(.plain)
+          Divider()
+          NavigationLink(value: AppRoute.memoFiles(nil)) {
+            Row(title: "会议录音") { Image(systemName: "chevron.right").foregroundColor(Design.muted) }
+          }.buttonStyle(.plain)
+        }
+      }
+      NavigationLink(value: AppRoute.roleLibrary) {
+        Card(flush:true) { Row(title:"京东角色管理",subtitle:"编辑角色名称、头像、人设和音色") { Image(systemName:"chevron.right").foregroundColor(Design.muted) } }
+      }.buttonStyle(.plain)
+      Card(flush:true) {
+        Row(title:"关于") { Image(systemName:"chevron.right").foregroundColor(Design.muted) }
+      }.contentShape(Rectangle())
+        .onTapGesture { navigation.minePath.append(.about) }
+        .onLongPressGesture {
+          panelAddress = UserDefaults.standard.string(forKey:PanelRepository.serverKey) ?? ""
+          editingPanel = true
+        }
+        .accessibilityElement(children:.ignore).accessibilityLabel("关于").accessibilityIdentifier("mine-about")
+        .accessibilityAddTraits(.isButton)
+        .alert("面板开发服务器",isPresented:$editingPanel) {
+          TextField("服务器地址",text:$panelAddress).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+          Button("取消",role:.cancel) {}
+          Button("保存") {
+            if !store.isDemo { UserDefaults.standard.set(panelAddress,forKey:PanelRepository.serverKey) }
+          }.disabled(!panelAddress.isEmpty && PanelRepository.developerURL(panelAddress) == nil)
+        } message: { Text("使用受信任的开发服务器地址。留空恢复正式面板。") }
     }.toolbar(.hidden, for: .navigationBar)
   }
 }
@@ -53,6 +95,7 @@ import UIKit
       VStack(spacing: 16) {
         Image(systemName: "person.crop.circle.fill").font(.system(size: 64)).foregroundColor(Design.primary).padding(.top, 50)
         Text("SiBoEarbuds").font(.system(size: 24, weight: .bold))
+        if QulianServer.current == .test { Text("测试服务器 · " + QulianServer.current.host).font(.footnote).foregroundColor(Design.red) }
         Text("登录后管理耳机、对讲配对和通话录音").font(.system(size: 13)).foregroundColor(Design.sub)
         if !cloud.accountDeletionMessage.isEmpty {
           Text(cloud.accountDeletionMessage).font(.system(size: 14)).foregroundColor(Design.sub)
@@ -97,7 +140,7 @@ import UIKit
   var body: some View {
     Screen {
       VStack(spacing: 12) {
-        Image(systemName: "person.crop.circle.fill").font(.system(size: 64)).foregroundColor(Design.primary)
+        AccountAvatar(size:68)
         Text(cloud.displayName).font(.system(size: 20, weight: .semibold))
         if !cloud.loggedIn { Text("离线").foregroundColor(Design.sub) }
       }.frame(maxWidth: .infinity).padding(.vertical, 24)
@@ -242,6 +285,13 @@ import UIKit
 
 @MainActor struct AboutView: View {
   @State private var licenses = false
+  @AppStorage("earbuds-developer-mode") private var developer = false
+  @State private var count = 0
+  @State private var lastTap: TimeInterval = 0
+  @State private var options = false
+  @State private var confirmSwitch = false
+  @AppStorage(QulianServer.selectionKey) private var selectedServer = QulianServer.production.rawValue
+  private var alternate: QulianServer { QulianServer.current == .production ? .test : .production }
   private var licenseText: String {
     guard let url = Bundle.main.privateFrameworksURL?.appendingPathComponent("MP3Encoder.framework/COPYING"), let value = try? String(contentsOf:url,encoding:.utf8) else { return "LAME 3.100 — LGPL. Source and license: https://lame.sourceforge.io/" }
     return "LAME 3.100 MP3 encoder\nhttps://lame.sourceforge.io/\n\n" + value
@@ -266,6 +316,13 @@ import UIKit
           }.buttonStyle(.plain)
         }
       }.padding(.top, 12)
+      if QulianServer.current == .test {
+        Text("测试服务器 · " + QulianServer.current.host).font(.footnote).foregroundColor(Design.red)
+      }
+      if selectedServer == alternate.rawValue {
+        Text("下次完整启动时切换到" + alternate.name).font(.footnote).foregroundColor(Design.orange)
+        Button("取消切换") { selectedServer = QulianServer.current.rawValue }
+      }
     }
     .sheet(isPresented:$licenses) {
       NavigationStack {
@@ -274,7 +331,30 @@ import UIKit
           .toolbar { ToolbarItem(placement:.confirmationAction) { Button("关闭") { licenses = false } } }
       }
     }
-    .navigationTitle("关于")
+    .navigationTitle("关于").navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement:.principal) {
+        Text("关于").font(.headline).accessibilityIdentifier("about-title").onTapGesture {
+          let now = ProcessInfo.processInfo.systemUptime
+          count = now - lastTap > 0.6 ? 1 : count + 1
+          lastTap = now
+          if count == 10 { count = 0; options = true }
+        }
+      }
+    }
+    .confirmationDialog("开发者选项",isPresented:$options,titleVisibility:.visible) {
+      Button(developer ? "关闭开发者模式" : "打开开发者模式") { developer.toggle() }
+      if selectedServer == QulianServer.current.rawValue, !alternate.base.isEmpty {
+        Button("切换到" + alternate.name) { confirmSwitch = true }
+      }
+      Button("取消",role:.cancel) {}
+    }
+    .alert("切换到" + alternate.name + "？",isPresented:$confirmSwitch) {
+      Button("取消",role:.cancel) {}
+      Button("确认切换",role:.destructive) { selectedServer = alternate.rawValue }
+    } message: {
+      Text("下次完整启动时退出当前账号，重置产品和面板缓存。本机耳机将保留，重新登录后会向 " + alternate.host + " 上报设备标识和绑定密钥。")
+    }
     .navigationBarTitleDisplayMode(.inline)
   }
 }

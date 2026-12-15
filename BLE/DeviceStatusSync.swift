@@ -10,6 +10,8 @@ import Foundation
   private let delay: (UInt64) async throws -> Void
   private let readsAppliedOnReceive: Bool
   private var refreshTask: Task<Void, Error>?
+  private var readingCall = false
+  private var callChangedDuringRead = false
   private var batteryTask: Task<Void, Never>?
   private var batteryGeneration = 0
   private var connectionTask: Task<Void, Never>?
@@ -34,8 +36,9 @@ import Foundation
       do { try await self.readAndApply(nil) }
       catch V3Error.device(0x09) where self.earbuds {
         // V3 requires the host to split an oversized full DP response.
-        for ids: [UInt8] in [[1,2,5,6], [64,65,66,67,68], [69,70,71,72,73,74,75], [77,78,79,80,81,82,83,84,85,86,87,88]] {
-          try await self.readAndApply(ids)
+        for ids: [UInt8] in [[1,2,5,6], [64,65,66,67,68], [69,70,71,72,73,74,75], [76,77,78,79,80,81,82,83,84,85,86,87,88], [90,91,92,93,94,95,96,97,98,99,100,101,102]] {
+          do { try await self.readAndApply(ids) }
+          catch V3Error.device(0x40) where ids.first == 90 { continue }
         }
       }
       if self.earbuds {
@@ -49,6 +52,30 @@ import Foundation
     refreshTask = task
     defer { refreshTask = nil }
     try await task.value
+  }
+  // 电话接通与耳机接入通话音频可以先后发生。只回读耳机状态，不把系统通话当成录音指令。
+  static let callDPs: [UInt8] = [67,68,70,73,74,80,91,96]
+  static func needsCallRead(after report: Values, previous: DeviceSnapshot) -> Bool {
+    guard previous.online else { return false }
+    func changed(_ id: UInt8) -> Bool {
+      report[id] != nil && report[id]?.number != previous.values[id]?.number
+    }
+    if report[74] != nil && report[96] != nil { return false }
+    return changed(96) || changed(74) || (changed(67) && previous.values[73] != nil)
+  }
+  func refreshCall() async throws {
+    guard earbuds, !stopped, snapshot().online else { return }
+    if readingCall { callChangedDuringRead = true; return }
+    readingCall = true
+    defer { readingCall = false }
+    repeat {
+      callChangedDuringRead = false
+      do { try await readAndApply(Self.callDPs) }
+      catch V3Error.device(0x40) {
+        // 部分旧固件遇到不支持的 DP 会拒绝整组读取。
+        try await readAndApply([67,73,74])
+      }
+    } while callChangedDuringRead && !stopped && snapshot().online
   }
   private func readAndApply(_ ids: [UInt8]?) async throws {
     let values = try await read(ids)

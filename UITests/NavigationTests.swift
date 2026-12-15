@@ -6,14 +6,14 @@ final class NavigationTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["--ui-demo"] + extra
     app.launch()
-    XCTAssertTrue(app.staticTexts["我的设备"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["device-switcher"].waitForExistence(timeout: 10))
     return app
   }
   @MainActor private func openSettings(_ app: XCUIApplication) {
-    app.staticTexts[device].firstMatch.tap()
-    XCTAssertTrue(app.buttons["device-settings"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.tabBars.buttons["我的"].isHittable)
     app.buttons["device-settings"].tap()
+    XCTAssertTrue(app.staticTexts["关于设备"].waitForExistence(timeout:5))
+    XCTAssertFalse(app.tabBars.buttons["我的"].isHittable)
+    app.staticTexts["关于设备"].tap()
     XCTAssertTrue(app.staticTexts["设备名称"].waitForExistence(timeout: 5))
   }
   @MainActor private func reveal(_ element: XCUIElement, app: XCUIApplication) {
@@ -28,9 +28,9 @@ final class NavigationTests: XCTestCase {
     attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
   }
   @MainActor private func assertReturnedToList(_ app: XCUIApplication, empty: Bool = true) {
-    XCTAssertTrue(app.staticTexts["我的设备"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["device-switcher"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["设备记录不存在"].exists)
-    XCTAssertFalse(app.buttons["device-settings"].exists)
+    XCTAssertEqual(app.buttons["device-settings"].exists,!empty)
     XCTAssertTrue(app.tabBars.buttons["设备"].isHittable)
     XCTAssertTrue(app.tabBars.buttons["我的"].isHittable)
     if empty { XCTAssertTrue(app.staticTexts["添加你的第一个设备"].exists) }
@@ -73,8 +73,7 @@ final class NavigationTests: XCTestCase {
     let unbind = app.buttons["解绑设备"]; reveal(unbind, app: app); unbind.tap()
     app.alerts.buttons["确认解绑"].tap()
     assertReturnedToList(app, empty: false)
-    XCTAssertTrue(app.staticTexts["智能耳机（演示）"].exists)
-    XCTAssertFalse(app.staticTexts[device].exists)
+    XCTAssertEqual(app.buttons["device-switcher"].label,"智能耳机（演示）")
     capture("14-解绑后保留其他设备")
   }
   @MainActor func testFactoryResetReturnsToDeviceListAndCancelPreservesDevice() {
@@ -94,7 +93,7 @@ final class NavigationTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["找到这些设备"].waitForExistence(timeout: 5))
     app.staticTexts["添加"].tap()
     assertReturnedToList(app, empty: false)
-    XCTAssertTrue(app.staticTexts[device].exists)
+    XCTAssertEqual(app.buttons["device-switcher"].label,device)
     capture("16-扫描添加后返回设备列表")
   }
   @MainActor func testNativeTabsAndRecordingsEmptyFilter() {
@@ -116,8 +115,8 @@ final class NavigationTests: XCTestCase {
   }
   @MainActor func testInviteSheetKeepsCodeWhenSharingAndDismissesCleanly() {
     let app = launch()
-    app.staticTexts[device].firstMatch.tap()
-    app.descendants(matching:.any)["pairing-open"].tap()
+    app.buttons["feature-好友对讲"].tap()
+    app.staticTexts["好友配对"].tap()
     let generate = app.buttons["生成绑定码"]; reveal(generate, app: app); generate.tap()
     XCTAssertTrue(app.staticTexts["701026"].waitForExistence(timeout: 5))
     capture("19-绑定码弹层")
@@ -129,7 +128,7 @@ final class NavigationTests: XCTestCase {
   }
   @MainActor func testAISearchEmptyStateAndUnsavedChangesConfirmation() {
     let app = launch()
-    app.staticTexts[device].firstMatch.tap()
+    app.buttons["feature-AI 对话"].tap()
     let settings = app.staticTexts["AI 设置"]; reveal(settings, app: app); settings.tap()
     XCTAssertTrue(app.buttons["大模型"].waitForExistence(timeout: 5))
     app.buttons["大模型"].tap()
@@ -148,7 +147,7 @@ final class NavigationTests: XCTestCase {
     XCTAssertTrue(app.buttons["保存设置"].isEnabled)
     app.navigationBars.buttons.element(boundBy: 0).tap()
     app.alerts.buttons["放弃修改"].tap()
-    XCTAssertTrue(app.buttons["device-settings"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["AI 设置"].waitForExistence(timeout: 5))
   }
   @MainActor func testRetentionSheetSaveRemainsReachableOnSmallScreen() {
     let app = launch()

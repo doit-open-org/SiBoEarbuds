@@ -1,6 +1,41 @@
 import Combine
 import Foundation
 
+enum QulianServer: String {
+  case production = "prod", test
+  static let selectionKey = "qulian-server"
+  static let current = selected(in:.standard)
+  static func selected(in defaults: UserDefaults) -> QulianServer {
+    QulianServer(rawValue:defaults.string(forKey:selectionKey) ?? "") ?? .production
+  }
+  var name: String { self == .production ? "正式服务器" : "测试服务器" }
+  var host: String { URLComponents(string:base)?.host ?? "" }
+  var base: String { self == .production ? ServiceConfiguration.api : ServiceConfiguration.testAPI }
+  func key(_ name:String) -> String { self == .production ? name : "test-" + name }
+
+  // 进程内服务器固定。新进程先退出旧账号并重建绑定上报队列，避免旧请求带着令牌切到新域名。
+  @MainActor func prepare(store:DeviceRepository,defaults:UserDefaults,removeCredential:(String) -> Void) {
+    let last = QulianServer(rawValue:defaults.string(forKey:"last-server") ?? "") ?? .production
+    guard last != self else { return }
+    removeCredential(last.key("account-access"))
+    removeCredential(key("account-access"))
+    for name in ["last-account-id","account-profile-v2","account-key-invalid","products-v1",PanelRepository.serverKey] {
+      defaults.removeObject(forKey:name)
+    }
+    for name in defaults.dictionaryRepresentation().keys where name.hasPrefix("panel-current-") {
+      defaults.removeObject(forKey:name)
+    }
+    for device in store.devices {
+      store.modify(device.mac) {
+        $0.pendingBind = true; $0.syncedUserID = nil; $0.metaSynced = false; $0.jdUser = nil
+      }
+    }
+    // 锁屏启动时 Keychain 删除可能失败，必须等用户在新环境重新登录。
+    defaults.set(true,forKey:"server-login-required")
+    defaults.set(rawValue,forKey:"last-server")
+  }
+}
+
 struct CloudError: LocalizedError {
   var message: String
   var code: String = ""
@@ -16,6 +51,7 @@ struct CloudError: LocalizedError {
     var name: String
     var defaultSkin: String
     var skins: [String: Skin]
+    var panels: [PanelReference]? = nil
   }
   struct Skin: Codable {
     var label: String
@@ -30,13 +66,14 @@ struct CloudError: LocalizedError {
       "EARP01": Product(
         category: "earbuds", name: "智能耳机", defaultSkin: "white",
         skins: ["white": white, "black": black]),
+      "EARP03": Product(category: "earbuds", name: "智能耳机 Lite", defaultSkin: "white", skins: ["white": white, "black": black]),
       "EARP02": Product(
         category: "earbuds", name: "智能耳机 Pro", defaultSkin: "black", skins: ["black": black]),
     ]
     if let d = UserDefaults.standard.data(forKey: "products-v1"),
       let p = try? JSONDecoder().decode([String: Product].self, from: d), !p.isEmpty
     {
-      products = p
+      products.merge(p) { _, new in new }
     }
   }
   func load() async {
@@ -61,8 +98,9 @@ struct AccountCredentials {
   var write: (String) -> Bool
   var remove: () -> Void
   static var keychain: AccountCredentials {
-    AccountCredentials(read: { SecureStore.get("account-access").flatMap { String(data:$0,encoding:.utf8) } ?? "" },
-      write: { SecureStore.set("account-access",Data($0.utf8)) }, remove: { SecureStore.remove("account-access") })
+    let key = QulianServer.current.key("account-access")
+    return AccountCredentials(read: { SecureStore.get(key).flatMap { String(data:$0,encoding:.utf8) } ?? "" },
+      write: { SecureStore.set(key,Data($0.utf8)) }, remove: { SecureStore.remove(key) })
   }
 }
 
@@ -90,7 +128,7 @@ struct AccountUser: Codable, Equatable {
 }
 
 @MainActor final class Cloud: ObservableObject {
-  static let base = ServiceConfiguration.api, aiBase = ServiceConfiguration.ai
+  static let base = QulianServer.current.base, aiBase = ServiceConfiguration.ai
   @Published var userID = ""
   @Published var nickname = ""
   @Published var error = ""
@@ -140,7 +178,7 @@ struct AccountUser: Codable, Equatable {
     if store.isDemo { user = try? AccountUser(["id":"demo", "uid":"demo", "account":"qulian_demo", "hasPassword":!ProcessInfo.processInfo.arguments.contains("--ui-no-password")]); userID = "demo" }
   }
   var accessKey: String {
-    credentials.read()
+    defaults.bool(forKey:"server-login-required") ? "" : credentials.read()
   }
   static func normalizeKey(_ input: String) -> String? {
     var raw = input.uppercased().filter { !$0.isWhitespace && $0 != "-" }
@@ -195,6 +233,7 @@ struct AccountUser: Codable, Equatable {
     if let key = newKey, !key.isEmpty, !credentials.write(key) {
       throw CloudError(message: "无法安全保存登录信息")
     }
+    if newKey?.isEmpty == false { defaults.removeObject(forKey:"server-login-required") }
     try saveUser(raw); tokenValue = token; needLogin = false; accessKeyInvalid = false; error = ""
     defaults.removeObject(forKey: "account-key-invalid")
   }
@@ -306,7 +345,7 @@ struct AccountUser: Codable, Equatable {
     if store.isDemo {
       user = nil; userID = ""; nickname = ""; tokenValue = ""; peers = [:]; needLogin = true
     } else {
-      defaults.removeObject(forKey: "pending-unbind-" + owner)
+      defaults.removeObject(forKey: QulianServer.current.key("pending-unbind-" + owner))
       clearLogin()
     }
     error = ""; accessKeyInvalid = false
@@ -345,13 +384,18 @@ struct AccountUser: Codable, Equatable {
     do {
       var body: [String: Any] = ["mac": d.mac, "pid": d.pid, "sn": d.serial, "fwVer": d.firmware,
         "hwVer": d.hardware, "bindKey": key.hex, "userTag": d.userTag]
+      if AiService.valid(d.aiDeviceID,mac:mac) { body["aiDeviceId"] = d.aiDeviceID }
       if !d.nickname.isEmpty { body["nickname"] = d.nickname }
       if !d.skin.isEmpty { body["skin"] = d.skin }
       _ = try await authorized(
         "/api/v1/devices/bind", method: "POST",
         body: body)
+      guard epoch == loginEpoch, store.key(mac) == key else { return }
       bindingRevision += 1
-      store.modify(mac) { $0.pendingBind = false; $0.syncedUserID = userID }
+      store.modify(mac) {
+        $0.pendingBind = $0.aiDeviceID != d.aiDeviceID
+        $0.syncedUserID = userID
+      }
     } catch { if epoch == loginEpoch { self.error = "绑定已保存在本机，服务器同步待重试：" + error.userMessage } }
   }
   func reportMetadata(_ mac: String) async {
@@ -372,13 +416,16 @@ struct AccountUser: Codable, Equatable {
   static func unboundElsewhere(server: Set<String>, local: [SavedDevice], owner: String) -> [String] {
     local.filter { !$0.pendingBind && $0.syncedUserID == owner && !server.contains($0.mac) }.map(\.mac)
   }
-  func removeDevicesUnboundElsewhere(_ macs: [String]) {
+  static func transfers(_ response:[String:Any], devices:Set<String>) -> Set<String> {
+    Set((response["transferred"] as? [String] ?? []).compactMap(V3.canonicalMAC)).subtracting(devices)
+  }
+  func removeDevicesUnboundElsewhere(_ macs: [String], transferred:Set<String> = []) {
     var messages: [String] = []
     for mac in macs {
       guard let device = store.device(mac) else { continue }
       let name = device.nickname.isEmpty ? device.mac : device.nickname
       if let ble = ble { ble.forget(mac) } else { store.remove(mac) }
-      messages.append("耳机「\(name)」已在其他端移除")
+      messages.append("耳机「\(name)」" + (transferred.contains(mac) ? "已被重新绑定" : "已在其他端移除"))
     }
     // Like Android's NoticesDialog, this notification is consumed on dismissal.
     if !messages.isEmpty { store.deviceRemovalNotice = messages.joined(separator: "\n") }
@@ -426,6 +473,10 @@ struct AccountUser: Codable, Equatable {
     if store.isDemo { return }
     pairingRevision += 1
     _ = try await loadPairing(epoch: loginEpoch, revision: pairingRevision, syncCodes: false)
+  }
+  func syncIntercomCode() async throws {
+    guard !store.isDemo, !changingPairing, !deletingAccount, await ensureLogin() else { return }
+    _ = try await loadPairing(epoch:loginEpoch,revision:pairingRevision)
   }
   private func loadPairing(epoch: Int, revision: Int, syncCodes: Bool = true) async throws -> Bool {
     let result = try await authorized("/api/v1/devices")
@@ -480,6 +531,27 @@ struct AccountUser: Codable, Equatable {
       return success + "，最新资料暂未获取，请稍后重新进入"
     }
   }
+  // 只采纳当前账号下这副耳机的最新密钥。挂起中的本机绑定、网络错误或缺失记录均不改本地数据。
+  func checkOwnership(_ mac: String) async -> Bool {
+    guard !store.isDemo, !deletingAccount, let old = store.key(mac), await ensureLogin() else { return false }
+    let epoch = loginEpoch
+    do {
+      let response = try await authorized("/api/v1/devices")
+      guard epoch == loginEpoch, !deletingAccount, store.key(mac) == old,
+        let device = store.device(mac), !device.pendingBind, device.syncedUserID == userID else { return false }
+      let rows = try pairingRows(response)
+      guard let row = rows.first(where:{ V3.canonicalMAC($0["mac"] as? String ?? "") == mac }) else {
+        if Self.transfers(response,devices:[]).contains(mac) { removeDevicesUnboundElsewhere([mac],transferred:[mac]) }
+        return false
+      }
+      guard
+        let text = row["bindKey"] as? String, let key = Data(hex:text), key.count == 16, key != old
+      else { return false }
+      try store.setKey(key,for:mac)
+      store.modify(mac) { $0.userTag = row["userTag"] as? String ?? $0.userTag }
+      return true
+    } catch { return false }
+  }
   func synchronize(force: Bool = false) async {
     guard !deletingAccount, !changingPairing else { return }
     guard !syncing else { if force { forceAfterSync = true }; return }
@@ -504,17 +576,21 @@ struct AccountUser: Codable, Equatable {
       guard epoch == loginEpoch, pairRevision == pairingRevision, !changingPairing else { return }
       guard let list = r["devices"] as? [[String:Any]], list.allSatisfy({ ($0["mac"] as? String).flatMap(V3.canonicalMAC) != nil }) else { throw CloudError(message:"设备列表格式无效") }
       let serverMACs = Set(list.compactMap { ($0["mac"] as? String).flatMap(V3.canonicalMAC) })
-      if revision == bindingRevision {
-        removeDevicesUnboundElsewhere(Self.unboundElsewhere(server:serverMACs,local:store.devices,owner:owner))
-      }
+      // 拉取期间有绑定上报成功时，旧列表不能覆盖或移除新绑定。
+      guard revision == bindingRevision else { forceAfterSync = true; return }
+      let transfers = Self.transfers(r,devices:serverMACs)
+      removeDevicesUnboundElsewhere(Self.unboundElsewhere(server:serverMACs,local:store.devices,owner:owner),transferred:transfers)
       let pending = Set(pendingUnbinds)
+      var restored = 0
       var nextPeers: [String: Peer] = [:]
       for row in list {
         guard epoch == loginEpoch, pairRevision == pairingRevision, !changingPairing else { return }
         guard let rawMac = row["mac"] as? String, let mac = V3.canonicalMAC(rawMac),
           let pid = row["pid"] as? String, !pending.contains(mac)
         else { continue }
-        var d = store.device(mac) ?? SavedDevice(mac: mac, pid: pid)
+        // 本机刚换绑但还未上报成功时，服务端仍可能返回旧 userTag 和对讲码。
+        guard store.device(mac)?.pendingBind != true else { continue }
+        var d = store.device(mac) ?? SavedDevice(mac: mac, pid: pid.uppercased())
         if let h = row["bindKey"] as? String, let key = Data(hex: h), key.count == 16,
           store.key(mac) == nil
         {
@@ -534,6 +610,9 @@ struct AccountUser: Codable, Equatable {
         d.serial = row["sn"] as? String ?? d.serial
         if !store.snapshot(mac).online { d.firmware = row["fwVer"] as? String ?? d.firmware }
         d.hardware = row["hwVer"] as? String ?? d.hardware
+        if d.aiDeviceID.isEmpty, let id = row["aiDeviceId"] as? String, AiService.valid(id,mac:mac) {
+          d.aiDeviceID = id.uppercased()
+        }
         d.userTag = row["userTag"] as? String ?? d.userTag
         if let ic = row["ic"] as? [String: Any], let peer = ic["peer"] as? [String: Any],
           let peerMac = peer["mac"] as? String {
@@ -542,6 +621,7 @@ struct AccountUser: Codable, Equatable {
             mine: peer["mine"] as? Bool ?? false)
         }
         if store.key(mac) != nil {
+          if store.device(mac) == nil { restored += 1 }
           d.pendingBind = false; d.syncedUserID = owner
           store.upsert(d)
         }
@@ -554,13 +634,14 @@ struct AccountUser: Codable, Equatable {
         }
       }
       guard epoch == loginEpoch, pairRevision == pairingRevision, !changingPairing else { return }
-      peers = nextPeers; lastSync = Date()
-      for mac in r["transferred"] as? [String] ?? [] {
-        if let canonical = V3.canonicalMAC(mac) { ble?.forget(canonical) }
+      if restored > 0 {
+        store.notice = "已从账号恢复 \(restored) 台耳机"
+        ble?.requestReconnect()
       }
+      peers = nextPeers; lastSync = Date()
     } catch { if epoch == loginEpoch { self.error = error.userMessage } }
   }
-  private var pendingKey: String { "pending-unbind-" + userID }
+  private var pendingKey: String { QulianServer.current.key("pending-unbind-" + userID) }
   var pendingUnbinds: [String] { defaults.stringArray(forKey: pendingKey) ?? [] }
   func queueUnbind(_ mac: String) {
     var list = pendingUnbinds

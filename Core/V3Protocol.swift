@@ -35,7 +35,7 @@ public enum V3 {
   public static let maxPDU = 1024
   public enum Command: UInt8 {
     case deviceInfo = 0x01, capability = 0x02, timeSync = 0x03, factoryReset = 0x04, bind = 0x10,
-      auth = 0x11, unbind = 0x12, dpSet = 0x20, dpGet = 0x21, dpReport = 0x22, fileList = 0x30,
+      auth = 0x11, unbind = 0x12, pairCode = 0x13, dpSet = 0x20, dpGet = 0x21, dpReport = 0x22, fileList = 0x30,
       fileInfo = 0x31, fileDelete = 0x32, fileDownStart = 0x38, fileDownEnd = 0x39, fileUpStart =
       0x3A, fileUpEnd = 0x3B, filePRN = 0x3D, fileAbort = 0x3E, voiceHello = 0x40, voiceState =
       0x41, voiceEvent = 0x42, mediaCredit = 0x43, mediaStat = 0x44, aiControl = 0x45,
@@ -145,7 +145,7 @@ public enum V3 {
       ), let name = String(bytes: pid, encoding: .ascii)
     else { return nil }
     return Advertisement(
-      version: b[0], pid: name,
+      version: b[0], pid: name.uppercased(),
       mac: b[7..<13].map { String(format: "%02X", $0) }.joined(separator: ":"), status: b[13],
       battery: b[14] <= 100 ? Int(b[14]) : nil)
   }
@@ -180,6 +180,9 @@ public struct Advertisement: Equatable {
   public let status: UInt8
   public let battery: Int?
   public var bound: Bool { status & 1 != 0 }
+  public var supportsPairCode: Bool { status & 0x80 != 0 }
+  public var otaPeer: Bool { status & 0x40 != 0 }
+  public var otaBusy: Bool { status & 0x10 != 0 }
   public var compatible: Bool { version >> 4 == 3 }
 }
 public struct V3Packet {
@@ -200,7 +203,14 @@ public struct V3Packet {
     guard b.count >= 4, b[0] == 0, b[1] == 0, b[2] == 1 else {
       throw V3Error.malformed("响应缺少 RESULT")
     }
-    guard b[3] == 0 else { throw V3Error.device(b[3]) }
+    if b[3] != 0 {
+      // FAILED_DP 是可重复的 TLV，不能把长度高字节误认成错误码 0。
+      if command == V3.Command.dpSet.rawValue,
+        let fields = try? V3.parseTLV(Data(b.dropFirst(4))),
+        let failure = fields.first(where: { $0.0 == 1 && $0.1.count == 2 && $0.1.last != 0 }),
+        let code = failure.1.last { throw V3Error.device(code) }
+      throw V3Error.device(b[3])
+    }
     return Data(b.dropFirst(4))
   }
 }

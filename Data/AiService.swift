@@ -18,6 +18,8 @@ import Foundation
   let mac: String
   let store: DeviceRepository
   weak var ble: BLEManager?
+  private let session: URLSession
+  private let aiBase: String
   struct Choice: Identifiable {
     var id: String
     var title: String
@@ -38,26 +40,30 @@ import Foundation
     "name", "character", "character_name", "character_description", "assistant_name", "memory",
     "llm_model", "voice_id", "opening_message",
   ]
-  init(mac: String, store: DeviceRepository, ble: BLEManager) {
+  init(mac: String, store: DeviceRepository, ble: BLEManager?, session: URLSession = .shared, aiBase: String = ServiceConfiguration.ai) {
     self.mac = mac
     self.store = store
     self.ble = ble
+    self.session = session
+    self.aiBase = aiBase
   }
   static func valid(_ id: String, mac: String) -> Bool {
     id.range(of: "^[0-9a-fA-F]{20}$", options: .regularExpression) != nil
   }
 
-  private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil)
-    async throws -> Any
+  private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil,
+    historyPage: Bool = false) async throws -> Any
   {
-    guard let u = URL(string: Cloud.aiBase + path), u.scheme == "https" else {
+    guard !aiBase.isEmpty else { throw CloudError(message: "请配置 AI 服务") }
+    guard let u = URL(string: aiBase + path), u.scheme == "https", u.host != nil else {
       throw CloudError(message: "AI 地址错误")
     }
     var req = URLRequest(url: u)
+    if historyPage { req.cachePolicy = .reloadIgnoringLocalCacheData }
     req.httpMethod = method
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     if let body = body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
-    let (data, response) = try await URLSession.shared.data(for: req)
+    let (data, response) = try await session.data(for: req)
     guard let http = response as? HTTPURLResponse else { throw CloudError(message: "AI 响应无效") }
     if http.statusCode == 404 {
       throw CloudError(message: "耳机尚未完成首次 AI 联网", code: "AI_NOT_REGISTERED")
@@ -72,6 +78,8 @@ import Foundation
       if let code = obj["code"] as? Int, code != 0 && !(200..<300).contains(code) {
         throw CloudError(message: "AI 服务未能完成操作")
       }
+      // 历史接口可能把分页信息放在 data 数组的同一层。
+      if historyPage { return obj }
       return obj["data"] ?? obj
     }
     return object
@@ -87,7 +95,7 @@ import Foundation
         throw CloudError(message: "设备固件没有返回有效 AI 身份")
       }
       id = value
-      store.modify(mac) { $0.aiDeviceID = value }
+      store.apply(mac,values:[75:.string(value)])
     }
     guard AiService.valid(id, mac: mac) else { throw CloudError(message: "请先连接设备读取 AI 身份") }
     return id.uppercased()
@@ -212,44 +220,98 @@ import Foundation
     fmt.formatOptions = [.withInternetDateTime]
     return fmt.date(from: text)?.timeIntervalSince1970 ?? 0
   }
+  private static let historySize = 20
+
+  static func historyPage(_ value: Any, page: Int) throws -> (records: [Chat], hasMore: Bool) {
+    let envelope = value as? [String: Any]
+    let data = envelope?["data"] ?? value
+    let obj = data as? [String: Any]
+    let keys = ["items", "records", "list", "chat_history", "histories", "data"]
+    let invalid = CloudError(message: "对话记录格式异常，请刷新后重试")
+    guard let rows = (data as? [[String: Any]])
+      ?? keys.lazy.compactMap({ obj?[$0] as? [[String: Any]] }).first
+    else { throw invalid }
+
+    // 同一页可能含有同一问答的更新，保留最后一次返回的内容。
+    var records = [Chat]()
+    var positions = [String: Int]()
+    for row in rows {
+      guard let question = row["ask"], let reply = row["answer"],
+        question is String || question is NSNull, reply is String || reply is NSNull
+      else { throw invalid }
+      let ask = question as? String ?? ""
+      let answer = reply as? String ?? ""
+      guard !ask.isEmpty || !answer.isEmpty else { throw invalid }
+      let time = row["create_time"] as? String ?? (row["create_time"] as? NSNumber)?.stringValue ?? ""
+      let key = row["id"] as? String ?? (row["id"] as? NSNumber)?.stringValue ?? ""
+      // 没有 ID 时按时间和问答去重，不能用页码或 NSNull 作为标识。
+      let id = key.isEmpty ? "history:\([time, ask, answer])" : key
+      let item = Chat(id: id, ask: ask, answer: answer, time: time, timestamp: timestamp(time))
+      if let index = positions[id] {
+        records[index] = item
+      } else {
+        positions[id] = records.count
+        records.append(item)
+      }
+    }
+    records.sort {
+      if $0.timestamp != $1.timestamp { return $0.timestamp < $1.timestamp }
+      return (Int64($0.id) ?? .max) < (Int64($1.id) ?? .max)
+    }
+
+    func field(_ name: String) -> Any? { obj?[name] ?? envelope?[name] }
+    func number(_ name: String) -> Int? {
+      if let text = field(name) as? String { return Int(text) }
+      return field(name) as? Int
+    }
+    let hasMore: Bool
+    if let pages = number("total_page") { hasMore = page < pages }
+    else if let more = field("has_more") as? Bool { hasMore = more }
+    else if let text = field("has_more") as? String, let more = Bool(text.lowercased()) { hasMore = more }
+    else if let total = number("total") { hasMore = page * historySize < total }
+    else { hasMore = rows.count >= historySize }
+    return (records, hasMore)
+  }
+
   func loadHistory(reset: Bool = false) async {
     guard !historyLoading else { return }
     historyLoading = true
     defer { historyLoading = false }
-    if store.isDemo {
-      state = "ready"
-      history = [.init(id: "demo-1", ask: "今天有什么学习建议？", answer: "每天留出一点时间，选一个感兴趣的问题，动手试一试。", time: "演示对话", timestamp: 0)]
-      hasMore = false; return
-    }
-    if identity.isEmpty { await load() }
-    guard state == "ready" else { return }
+    error = ""
+    if history.isEmpty { state = "loading" }
     let target = reset ? 1 : page
     do {
-      let value = try await request(
-        "/api/v1/chat_history/page/\(identity)?page=\(target)&page_size=20")
-      let obj = value as? [String: Any]
-      let rows =
-        (value as? [[String: Any]]) ?? (obj?["items"] as? [[String: Any]])
-        ?? (obj?["records"] as? [[String: Any]]) ?? (obj?["list"] as? [[String: Any]])
-        ?? (obj?["chat_history"] as? [[String: Any]]) ?? []
-      let items = rows.enumerated().compactMap { idx, row -> Chat? in
-        guard let ask = row["ask"] as? String, let answer = row["answer"] as? String else {
-          return nil
+      let value: Any
+      if store.isDemo {
+        value = ["data": ["histories": [["id": "demo-1", "ask": "今天有什么学习建议？",
+          "answer": "每天留出一点时间，选一个感兴趣的问题，动手试一试。", "create_time": "演示对话"]]]]
+      } else {
+        // 历史只依赖当前耳机的 DP75，无需先加载模型、角色和音色。
+        if target == 1 {
+          let deviceID = try await resolveIdentity()
+          if deviceID != identity { history = []; hasMore = false }
+          identity = deviceID
         }
-        return Chat(
-          id: String(describing: row["id"] ?? "\(target)-\(idx)-\(ask)"), ask: ask, answer: answer,
-          time: String(describing: row["create_time"] ?? ""),
-          timestamp: AiService.timestamp(row["create_time"]))
+        value = try await request(
+          "/api/v1/chat_history/page/\(identity)?page=\(target)&page_size=\(Self.historySize)",
+          historyPage: true)
       }
-      let combined = (reset ? [] : history) + items
-      var ids = Set<String>()
-      history = combined.filter { ids.insert($0.id).inserted }.sorted {
-        ($0.timestamp, $0.id) < ($1.timestamp, $1.id)
-      }
-      let totalPages = obj?["total_page"] as? Int
-      hasMore = totalPages.map { target < $0 } ?? (obj?["has_more"] as? Bool) ?? (rows.count >= 20)
+      let result = try Self.historyPage(value, page: target)
+      let existing = target == 1 ? [] : history
+      let ids = Set(existing.map(\.id))
+      history = result.records.filter { !ids.contains($0.id) } + existing
+      hasMore = result.hasMore
       page = target + 1
-      error = ""
-    } catch { self.error = error.userMessage }
+      state = "ready"
+    } catch {
+      if (error as? CloudError)?.code == "AI_NOT_REGISTERED" {
+        history = []
+        hasMore = false
+        state = "unregistered"
+      } else if history.isEmpty {
+        state = "error"
+      }
+      self.error = error.userMessage
+    }
   }
 }

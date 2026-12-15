@@ -3,6 +3,102 @@ import CoreBluetooth
 @testable import SiBoEarbuds
 
 final class DeviceStatusTests: XCTestCase {
+  @MainActor func testCallReadRepairsMissedStartAndEndWithoutChangingAutomaticSetting() async throws {
+    let store = DeviceRepository(demo:true)
+    let mac = try XCTUnwrap(store.activeDevice?.mac)
+    store.apply(mac,values:[73:.bool(true),74:.enumeration(0),96:.enumeration(0)])
+    var inCall = true
+    let sync = DeviceStatusSync(earbuds:true,read:{ ids in
+      XCTAssertTrue(Set([UInt8(67),73,74,91,96]).isSubset(of:Set(ids ?? [])))
+      return [73:.bool(true),74:.enumeration(inCall ? 1 : 0),91:.int(inCall ? 23 : 0),
+        96:.enumeration(inCall ? 2 : 0)]
+    },apply:{ store.apply(mac,values:$0) },snapshot:{ store.snapshot(mac) })
+    XCTAssertTrue(store.snapshot(mac).callStatus(phoneActive:true).contains("手机已接通"))
+    try await sync.refreshCall()
+    XCTAssertEqual(store.snapshot(mac).callStatus(phoneActive:true),"通话中")
+    XCTAssertTrue(EarbudFeature.call.active(store.snapshot(mac)))
+    XCTAssertEqual(store.snapshot(mac).values[91]?.number,23)
+    inCall = false
+    try await sync.refreshCall()
+    XCTAssertEqual(store.snapshot(mac).callStatus(phoneActive:false),"未在通话")
+    XCTAssertEqual(store.snapshot(mac).flag(73),true)
+    XCTAssertFalse(EarbudFeature.call.active(store.snapshot(mac)))
+    XCTAssertNil(store.snapshot(mac).recordingSince[74])
+  }
+
+  @MainActor func testCallReadAfterPartialReportKeepsManualStopAndEarbudState() async throws {
+    var state = DeviceSnapshot()
+    state.online = true
+    state.values = [67:.enumeration(1),73:.bool(true),74:.enumeration(1),96:.enumeration(2)]
+    XCTAssertTrue(DeviceStatusSync.needsCallRead(after:[74:.enumeration(0)],previous:state))
+    XCTAssertTrue(DeviceStatusSync.needsCallRead(after:[96:.enumeration(0)],previous:state))
+    XCTAssertFalse(DeviceStatusSync.needsCallRead(after:[96:.enumeration(2)],previous:state))
+    XCTAssertFalse(DeviceStatusSync.needsCallRead(after:[74:.enumeration(0),96:.enumeration(0)],previous:state))
+    XCTAssertFalse(DeviceStatusSync.needsCallRead(after:[65:.int(80)],previous:state))
+    let sync = DeviceStatusSync(earbuds:true,read:{ _ in [74:.enumeration(0),96:.enumeration(2)] },
+      apply:{ state.values.merge($0) { _,new in new } },snapshot:{ state })
+    try await sync.refreshCall()
+    XCTAssertEqual(state.flag(73),true)
+    XCTAssertEqual(state.callStatus(phoneActive:false),"通话中，当前未录音")
+    XCTAssertFalse(EarbudFeature.call.active(state))
+    state.values[67] = .enumeration(0); state.values[96] = .enumeration(0)
+    XCTAssertTrue(state.callStatus(phoneActive:true).contains("蓝牙未连接"))
+  }
+
+  @MainActor func testHangupDuringCallReadFetchesLatestStateOnlyOnce() async throws {
+    var state = DeviceSnapshot(); state.online = true
+    var reads = 0
+    var sync: DeviceStatusSync!
+    sync = DeviceStatusSync(earbuds:true,read:{ _ in
+      reads += 1
+      if reads == 1 {
+        try await sync.refreshCall()
+        try await sync.refreshCall()
+        return [96:.enumeration(2)]
+      }
+      return [96:.enumeration(0)]
+    },apply:{ state.values.merge($0) { _,new in new } },snapshot:{ state })
+    try await sync.refreshCall()
+    XCTAssertEqual(reads,2)
+    XCTAssertEqual(state.values[96]?.number,0)
+    sync.stop()
+    try await sync.refreshCall()
+    XCTAssertEqual(reads,2)
+    sync = nil
+  }
+
+  @MainActor func testLegacyCallReadDoesNotInventCallState() async throws {
+    var state = DeviceSnapshot(); state.online = true
+    var reads = [[UInt8]]()
+    let sync = DeviceStatusSync(earbuds:true,read:{ ids in
+      reads.append(ids ?? [])
+      if ids?.contains(96) == true { throw V3Error.device(0x40) }
+      return [73:.bool(true),74:.enumeration(0)]
+    },apply:{ state.values.merge($0) { _,new in new } },snapshot:{ state })
+    try await sync.refreshCall()
+    XCTAssertEqual(reads,[DeviceStatusSync.callDPs,[67,73,74]])
+    XCTAssertNil(state.values[96])
+    XCTAssertEqual(state.callStatus(phoneActive:true),"手机通话中，耳机未上报通话状态")
+  }
+
+  func testBluetoothConnectionDoesNotMeanThePhoneCallUsesTheHeadset() {
+    var s = DeviceSnapshot()
+    s.online = true
+    s.values = [67:.enumeration(1),68:.enumeration(1),73:.bool(true),74:.enumeration(0),96:.enumeration(0)]
+    XCTAssertEqual(EarbudFeature.call.status(s,phoneActive:false),"自动录音已开启")
+    XCTAssertEqual(EarbudFeature.call.status(s,phoneActive:true),"通话未接入耳机")
+    XCTAssertTrue(s.callStatus(phoneActive:true).contains("免提"))
+    s.values[96] = .enumeration(2)
+    XCTAssertFalse(s.awaitingCallAudio(phoneActive:true))
+    XCTAssertEqual(s.callStatus(phoneActive:true),"通话中，当前未录音")
+    s.values[74] = .enumeration(1)
+    XCTAssertTrue(EarbudFeature.call.status(s,phoneActive:true).hasPrefix("正在录"))
+    s.values[96] = .enumeration(0)
+    XCTAssertFalse(s.awaitingCallAudio(phoneActive:true))
+    s.values[74] = .enumeration(0); s.values[96] = nil
+    XCTAssertFalse(s.awaitingCallAudio(phoneActive:true))
+  }
+
   func testUnknownOfflineAndZeroPercentAreDistinct() {
     var state = DeviceSnapshot(); state.online = true
     state.values = [64: .int(-1), 65: .int(91), 66: .enumeration(1), 1: .int(91)]
@@ -186,7 +282,9 @@ final class DeviceStatusTests: XCTestCase {
       })
     }, apply: { state.values.merge($0) { _, new in new } }, snapshot: { state })
     try await sync.refresh()
-    XCTAssertEqual(requests.count, 5)
+    XCTAssertEqual(requests.count, 6)
+    XCTAssertEqual(requests.last ?? nil, Array(UInt8(90)...UInt8(102)))
+    XCTAssertTrue(requests.compactMap { $0 }.joined().contains(76))
     XCTAssertEqual(state.reportedBattery(64), 80); XCTAssertEqual(state.reportedBattery(65), 80)
     sync.stop()
   }

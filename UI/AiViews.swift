@@ -175,69 +175,96 @@ import SwiftUI
 }
 @MainActor struct AiHistoryView: View {
   @StateObject private var ai: AiService
+  @ObservedObject private var store: DeviceRepository
+  @State private var waitingForEnd = false
+
   init(app: AppModel, mac: String) {
     _ai = StateObject(wrappedValue: AiService(mac: mac, store: app.store, ble: app.ble))
+    _store = ObservedObject(wrappedValue: app.store)
+  }
+  private var chatting: Bool {
+    let device = store.snapshot(ai.mac)
+    return device.online && device.values[81]?.number != 1 && device.aiPhase >= 2
   }
   var body: some View {
-    AiHistoryContent(ai: ai).task {
-      await ai.load()
-      await ai.loadHistory(reset: true)
-    }
-  }
-}
-@MainActor struct AiHistoryContent: View {
-  @ObservedObject var ai: AiService
-  var body: some View {
-    Screen {
-      Header(title: "对话记录", subtitle: "与 AI 的每次交流")
-      ErrorBanner(text: ai.error)
-      if ai.state == "unregistered" {
-        Card {
-          VStack(spacing: 10) {
-            Text("耳机还没有与 AI 见面").fontWeight(.semibold)
-            Text("先让耳机联网，再回来查看对话。").font(.system(size: 13)).foregroundColor(Design.sub)
-            Button("重新检查") {
-              Task {
-                await ai.load()
-                await ai.loadHistory(reset: true)
+    ScrollViewReader { proxy in
+      Screen {
+        Header(title: "对话记录", subtitle: "这副耳机在四博 Doit 保存的对话")
+        ErrorBanner(text: ai.error)
+        if ai.state == "unregistered" || ai.state == "error" {
+          Card {
+            VStack(spacing: 12) {
+              if ai.state == "unregistered" {
+                Text("耳机还没有与 AI 见面").fontWeight(.semibold)
+                Text("先让耳机联网，再回来查看对话。").font(.system(size: 13)).foregroundColor(Design.sub)
+              } else {
+                Text("暂时无法读取对话记录").fontWeight(.semibold)
               }
-            }.buttonStyle(OutlineButton())
+              Button("重新检查") { Task { await ai.loadHistory(reset: true) } }.buttonStyle(OutlineButton())
+            }
+          }
+        } else if ai.history.isEmpty {
+          Card {
+            VStack(spacing: 8) {
+              if ai.state != "ready" || ai.historyLoading {
+                Text("正在读取对话…")
+              } else {
+                Text("云端暂无对话记录")
+                if chatting {
+                  Text("对话还在进行，结束后会自动刷新。").font(.footnote).foregroundColor(Design.sub)
+                }
+              }
+            }.frame(maxWidth: .infinity).padding(25)
+          }
+        } else {
+          if ai.hasMore {
+            Button(ai.historyLoading ? "正在读取…" : "查看更早的对话") {
+              Task { await ai.loadHistory() }
+            }.buttonStyle(OutlineButton()).disabled(ai.historyLoading)
+          }
+          ForEach(ai.history) { row in
+            VStack(alignment: .leading, spacing: 8) {
+              if !row.time.isEmpty {
+                Text(row.time).font(.system(size: 11)).foregroundColor(Design.muted)
+              }
+              if !row.ask.isEmpty {
+                HStack {
+                  Spacer()
+                  Text(row.ask).padding(12).background(Design.primary).foregroundColor(.white)
+                    .cornerRadius(14)
+                }
+              }
+              if !row.answer.isEmpty {
+                HStack {
+                  Text(row.answer).padding(12).background(.white).foregroundColor(Design.text)
+                    .cornerRadius(14)
+                  Spacer()
+                }
+              }
+            }.font(.system(size: 14)).textSelection(.enabled).id(row.id)
           }
         }
-      } else if ai.state == "error" {
-        Card {
-          VStack(spacing: 12) {
-            Text("暂时无法读取对话记录").fontWeight(.semibold)
-            Button("重新检查") { Task { await ai.load(); await ai.loadHistory(reset: true) } }.buttonStyle(OutlineButton())
-          }
-        }
-      } else if ai.history.isEmpty {
-        Card {
-          Text(ai.state == "loading" || ai.historyLoading ? "正在读取对话…" : "第一段对话，等你开启").frame(maxWidth: .infinity).padding(
-            25)
-        }
-      } else {
-        if ai.hasMore {
-          Button(ai.historyLoading ? "正在读取…" : "查看更早的对话") { Task { await ai.loadHistory() } }.buttonStyle(OutlineButton()).disabled(ai.historyLoading)
-        }
-        ForEach(ai.history) { row in
-          VStack(alignment: .leading, spacing: 8) {
-            Text(row.time).font(.system(size: 11)).foregroundColor(Design.muted)
-            HStack {
-              Spacer()
-              Text(row.ask).padding(12).background(Design.primary).foregroundColor(.white)
-                .cornerRadius(14)
-            }
-            HStack {
-              Text(row.answer).padding(12).background(.white).foregroundColor(Design.text)
-                .cornerRadius(14)
-              Spacer()
-            }
-          }.font(.system(size: 14)).textSelection(.enabled)
+      }.onChange(of: ai.history.last?.id) { id in
+        if let id { proxy.scrollTo(id, anchor: .bottom) }
+      }
+    }.navigationTitle("对话记录").navigationBarTitleDisplayMode(.inline)
+      .task {
+        waitingForEnd = chatting
+        await ai.loadHistory(reset: true)
+      }
+      .onChange(of: chatting) { active in
+        if active { waitingForEnd = true }
+      }
+      // 实时字幕与云端历史分开。若对话结束时首屏还在加载，等它完成后再判断是否刷新。
+      .onChange(of: chatting || ai.historyLoading) { busy in
+        guard !busy, waitingForEnd else { return }
+        waitingForEnd = false
+        if ai.state == "ready" && ai.history.isEmpty {
+          Task { await ai.loadHistory(reset: true) }
         }
       }
-    }.navigationTitle("对话记录").navigationBarTitleDisplayMode(.inline).task {
-      if ai.state == "ready" && ai.history.isEmpty { await ai.loadHistory(reset: true) }
-    }.toolbar { Button("刷新") { Task { await ai.loadHistory(reset: true) } }.disabled(ai.historyLoading || ai.state == "loading") }
+      .toolbar {
+        Button("刷新") { Task { await ai.loadHistory(reset: true) } }.disabled(ai.historyLoading)
+      }
   }
 }

@@ -6,6 +6,7 @@ import SwiftUI
   let ble: BLEManager
   let cloud: Cloud
   let voice: VoiceHub
+  let joy: JoyAccount
   let localRecordings: LocalRecordingService
   let firmware: FirmwareUpdater
   let onlineFirmware: OnlineFirmware
@@ -13,21 +14,24 @@ import SwiftUI
   init() {
     let store = DeviceRepository()
     self.store = store
+    if !store.isDemo {
+      QulianServer.current.prepare(store:store,defaults:.standard,removeCredential:SecureStore.remove)
+    }
+    store.updateBindingAccess()
     let ble = BLEManager(store: store)
     self.ble = ble
     let cloud = Cloud(store: store)
     self.cloud = cloud
+    let joy = JoyAccount(cloud:cloud)
+    self.joy = joy
     let localRecordings = LocalRecordingService(cloud:cloud)
     self.localRecordings = localRecordings
     let voice = VoiceHub()
     self.voice = voice
+    voice.setHosting(ble.policy.maintainConnection)
     voice.makeRecorder = { mac in localRecordings.recorder(mac:mac) }
     localRecordings.onError = { [weak store] message in store?.notice = "录音保存失败：" + message }
-    // 由自己的已鉴权后端验证设备归属并签发短期语音令牌，客户端不持有服务密钥。
-    JoyInsideSession.authorize = { [weak cloud] deviceID in
-      guard let cloud else { throw V3Error.disconnected }
-      return try await cloud.authorized("/api/v1/voice/joyinside/session", method: "POST", body: ["deviceId": deviceID])
-    }
+    voice.joy = joy
     cloud.onAccountChanged = { [weak ble, weak voice, weak cloud] in
       guard let ble = ble, let voice = voice, let cloud = cloud else { return }
       voice.reattach(cloud.store.devices.compactMap { ble.link($0.mac) })
@@ -49,11 +53,28 @@ import SwiftUI
         await cloud?.synchronize(force:true)
       }
     }
+    ble.onReleased = { [weak cloud] mac in await cloud?.checkOwnership(mac) ?? false }
     ble.onClosed = { [weak voice] mac in voice?.detach(mac) }
     if store.isDemo {
       var demo = VoiceSnapshot(); demo.hello = true; demo.active = true; demo.route = 2
       demo.features = 7; demo.registered = true; demo.peer = true; demo.mediaLimit = 244; demo.link = "15 ms · PHY 2"
       voice.snapshots["11:22:33:44:55:66"] = demo
+    }
+  }
+  func setBackgroundConnection(_ enabled: Bool) {
+    store.configureBackground(enabled)
+    ble.setForeground(ble.foreground)
+    voice.setHosting(ble.policy.maintainConnection)
+  }
+  func sceneChanged(_ phase: ScenePhase) {
+    // 系统配对框和相册会让界面短暂 inactive，不能在这时停掉连接。
+    guard phase != .inactive else { return }
+    if phase == .active { store.updateBindingAccess() }
+    ble.setForeground(phase == .active)
+    voice.setHosting(ble.policy.maintainConnection)
+    if phase == .background { firmware.stopToolScan(); firmwareFiles.stopReceiving() }
+    if phase == .active, !store.isDemo, !Cloud.base.isEmpty {
+      Task { await cloud.synchronize() }
     }
   }
   func deleteAccount(password: String) async throws {
@@ -81,9 +102,11 @@ import SwiftUI
     if store.isDemo {
       let values = try V3.parseDP(payload)
       store.apply(mac,values:values)
-      if values[73]?.boolValue == true, store.snapshot(mac).values[82] != nil { store.apply(mac,values:[82:.bool(false)]) }
+      if let action = values[94]?.number { store.apply(mac, values:[95:.enumeration(action == 3 ? 1 : 3)]) }
+      if let action = values[99]?.number { store.apply(mac, values:[70:.enumeration(action == 1 ? 3 : action == 2 ? 5 : 2)]) }
+      if values[101]?.boolValue == true { store.apply(mac, values:[67:.enumeration(1)]) }
       if values[83]?.boolValue == false {
-        for id: UInt8 in [77,78] where store.snapshot(mac).values[id]?.number == 7 { store.apply(mac,values:[id:.enumeration(0)]) }
+        for id: UInt8 in [76,77,78] where store.snapshot(mac).values[id]?.number == 7 { store.apply(mac,values:[id:.enumeration(0)]) }
       }
       return
     }
@@ -122,12 +145,8 @@ import SwiftUI
   @Environment(\.scenePhase) private var phase
   var body: some Scene {
     WindowGroup {
-      RootView(app: app).task { await app.start() }.onChange(of: phase) { state in
-        app.ble.setForeground(state == .active)
-        if state == .active { app.voice.setHosting(true) }
-        else if state == .background { app.voice.setHosting(false); app.firmware.stopToolScan(); app.firmwareFiles.stopReceiving() }
-        if state == .active, !app.store.isDemo { Task { await app.cloud.synchronize() } }
-      }
+      RootView(app:app).task { app.sceneChanged(phase); await app.start() }
+        .onChange(of:phase) { app.sceneChanged($0) }
     }
   }
 }

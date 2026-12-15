@@ -7,9 +7,9 @@ let package = Package(
   products: [.library(name: "SiBoProtocol", targets: ["SiBoProtocol"])],
   targets: [
     .target(name: "SiBoProtocol", path: "Core",
-      exclude: ["IntercomCall.swift", "IntercomProtocol.swift", "UserFacingError.swift"]),
+      exclude: ["DevicePanel.swift", "EarbudFeatures.swift", "IntercomCall.swift", "IntercomProtocol.swift", "UserFacingError.swift"]),
     .testTarget(name: "SiBoProtocolTests", dependencies: ["SiBoProtocol"], path: "Tests",
-      exclude: ["DeviceStatusTests.swift", "FirmwareTests.swift", "NavigationTests.swift",
+      exclude: ["FeatureTests.swift", "DeviceStatusTests.swift", "FirmwareTests.swift", "NavigationTests.swift",
         "VoiceAndTransferTests.swift", "relay-vectors.json"],
       sources: ["ProtocolTests.swift"], resources: [.copy("vectors.json")])
   ]

@@ -23,13 +23,17 @@ enum FirmwareVersion {
     if let left = left, let right = right { return [left,right].contains { $0 == -2 || (0..<target).contains($0) } }
     return (parse(own) ?? 0) < target
   }
+  static func bothNeedUpdate(_ snapshot: DeviceSnapshot, target: Int) -> Bool {
+    guard let left = snapshot.values[87]?.number, let right = snapshot.values[88]?.number else { return false }
+    return [left, right].allSatisfy { $0 == -2 || (0..<target).contains($0) }
+  }
   static func preflight(_ snapshot: DeviceSnapshot) throws {
     guard snapshot.online else { throw CloudError(message:"请先连接耳机") }
     guard let left = snapshot.reportedBattery(64), let right = snapshot.reportedBattery(65) else { throw CloudError(message:"请把两只耳机都从充电盒取出，等电量上报后重试") }
     guard min(left,right) >= 30 else { throw CloudError(message:"耳机电量低于 30%，请充电后再升级") }
     // DP70 0/1/2 are offline/registering/online-idle. Only 3/4/5 mean a call is in progress.
-    guard snapshot.values[72]?.number != 1, (snapshot.values[70]?.number ?? 0) < 3, snapshot.values[74]?.number != 1 else {
-      throw CloudError(message:"请先结束 AI 对话、对讲或通话录音")
+    guard snapshot.aiPhase < 2, snapshot.flag(92) != true, (snapshot.values[96]?.number ?? 0) == 0, snapshot.values[72]?.number != 1, (snapshot.values[70]?.number ?? 0) < 3, snapshot.values[74]?.number != 1 else {
+      throw CloudError(message:"请先结束 AI 对话、对讲、通话或会议录音")
     }
   }
 }
@@ -42,6 +46,9 @@ struct RemoteFirmware: Equatable {
   var size: Int
   var sha256: String
   var url: String
+  func verified(_ bytes: Data) -> Bool {
+    bytes.count == size && Data(SHA256.hash(data:bytes)).hex.lowercased() == sha256
+  }
   init(_ value: [String:Any]) throws {
     guard let id = (value["id"] as? NSNumber)?.intValue, id > 0,
       let pid = value["pid"] as? String, !pid.isEmpty,
@@ -95,18 +102,43 @@ struct RemoteFirmware: Equatable {
   func pending(device: SavedDevice, snapshot: DeviceSnapshot) -> RemoteFirmware? {
     latest[device.pid.uppercased()].flatMap { FirmwareVersion.needsUpdate(target:$0.code,own:device.firmware,left:snapshot.values[87]?.number,right:snapshot.values[88]?.number) ? $0 : nil }
   }
-  func start(mac: String, firmware: RemoteFirmware) throws {
+  func start(mac: String, firmware: RemoteFirmware, resume: Bool = false, parallel: Bool = false) throws {
     guard !busy, !updater.busy, updater.pairReservation == nil else { throw CloudError(message:"已有升级任务正在进行") }
     guard store.device(mac)?.pid.uppercased() == firmware.pid else { throw CloudError(message:"设备型号与固件不一致") }
+    let loaders = resume ? ble.loaders(mac) : []
+    guard !resume || !loaders.isEmpty else { throw CloudError(message:"未发现待恢复的耳机，请靠近手机再试") }
+    let origins = ble.loaderIDs[mac] ?? [:]
     self.mac = mac; busy = true; progress = 0; detail = "下载中"
     updater.pairReservation = mac
     operation = Task { [weak self] in
       guard let self = self else { return }
-      var file: URL?
-      defer { if let file = file { try? FileManager.default.removeItem(at:file) }; self.busy = false; self.updater.pairReservation = nil }
+      defer { self.busy = false; self.updater.pairReservation = nil }
       do {
-        let local = try await self.download(firmware); file = local; self.progress = 5
-        try await self.upgradePair(mac:mac,file:local,target:firmware.code)
+        let local = try await self.download(firmware); self.progress = 5
+        if resume {
+          guard let device = self.store.device(mac), device.pid.uppercased() == firmware.pid,
+            Set(loaders).count == loaders.count, Set(self.ble.loaders(mac)) == Set(loaders),
+            self.ble.loaderIDs[mac] == origins else { throw CloudError(message:"待恢复的设备已变更，请重新确认") }
+          if parallel, loaders.count == 2, let peerMAC = V3.peerMAC(mac),
+            let main = origins[mac], let peer = origins[peerMAC],
+            try await self.runParallel(mac:mac,main:main,peer:peer,file:local,recovering:true) {
+            self.progress = 100; self.detail = "已恢复 2 只耳机，回连后请检查双耳版本"
+            return
+          }
+          for (index,id) in loaders.enumerated() {
+            guard var device = self.store.device(mac), device.pid.uppercased() == firmware.pid,
+              let old = origins.first(where: { $0.value == id })?.key else { throw CloudError(message:"待恢复的设备已变更") }
+            device.peripheralID = id.uuidString
+            try await self.updater.upgrade(device:device,file:local,pair:true,origin:old) { value,label in
+              self.progress = 5 + 94 * (Float(index) + value/100) / Float(loaders.count)
+              self.detail = label
+            }
+          }
+          // 恢复只处理用户确认时发现的 loader，不能继续给其他耳机刷写。
+          self.progress = 100; self.detail = "已恢复 \(loaders.count) 只耳机，回连后请检查双耳版本"
+          return
+        }
+        try await self.upgradePair(mac:mac,file:local,target:firmware.code,parallel:parallel)
         self.progress = 100; self.detail = "双耳升级完成"
       } catch { self.detail = error.userMessage }
     }
@@ -115,6 +147,10 @@ struct RemoteFirmware: Equatable {
     guard let url = URL(string:firmware.url,relativeTo:URL(string:Cloud.base))?.absoluteURL, url.scheme == "https" else { throw CloudError(message:"固件下载地址无效") }
     guard await cloud.ensureLogin() else { throw CloudError(message:"请先登录后升级") }
     let account = cloud.userID
+    // 中断后可以复用下载，缓存命中时也必须校验完整内容。
+    let folder = FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("OnlineFirmware",isDirectory:true)
+    let file = folder.appendingPathComponent(firmware.sha256 + ".ufw")
+    if let bytes = try? Data(contentsOf:file,options:.mappedIfSafe), firmware.verified(bytes) { return file }
     var req = URLRequest(url:url); req.timeoutInterval = 60
     if url.host == URL(string:Cloud.base)?.host { req.setValue("Bearer " + cloud.tokenValue,forHTTPHeaderField:"Authorization") }
     let (temp,response) = try await URLSession.shared.download(for:req)
@@ -123,11 +159,9 @@ struct RemoteFirmware: Equatable {
     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw CloudError(message:"固件下载失败") }
     detail = "校验中"
     let bytes = try Data(contentsOf:temp,options:.mappedIfSafe)
-    guard bytes.count == firmware.size, SHA256.hash(data:bytes).map({String(format:"%02x",$0)}).joined() == firmware.sha256 else { throw CloudError(message:"固件长度或 SHA-256 校验失败") }
-    let folder = FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("OnlineFirmware",isDirectory:true)
+    guard firmware.verified(bytes) else { throw CloudError(message:"固件长度或 SHA-256 校验失败") }
     try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-    let file = folder.appendingPathComponent(UUID().uuidString + ".ufw")
-    try FileManager.default.moveItem(at:temp,to:file)
+    try bytes.write(to:file,options:.atomic)
     return file
   }
   private func waitReady(_ mac: String, timeout: TimeInterval) async throws -> DeviceLink {
@@ -145,13 +179,22 @@ struct RemoteFirmware: Equatable {
     guard let left = snap.values[87]?.number, let right = snap.values[88]?.number else { return (own,nil) }
     if left == own { return (own,right) }; if right == own { return (own,left) }; return (own,min(left,right))
   }
-  private func upgradePair(mac: String, file: URL, target: Int) async throws {
+  private func runParallel(mac: String, main: UUID, peer: UUID, file: URL, recovering: Bool) async throws -> Bool {
+    guard let manager = FirmwareUpdater.independentManager() else { return false }
+    return try await updater.upgradeTogether(mac:mac,primary:main,peer:peer,file:file,recovering:recovering,
+      peerManager:manager) { [weak self] value, label in
+      // 保留最后 1% 给两路清理和整副版本核验。
+      self?.progress = 5 + value * 0.94
+      self?.detail = label
+    }
+  }
+  private func upgradePair(mac: String, file: URL, target: Int, parallel: Bool) async throws {
     var link = try await waitReady(mac,timeout:20), done = 0, planned = 2, yields = 0
     for round in 0..<6 {
       detail = "正在检查双耳状态"; try await link.refresh()
       var pair = ears(mac,link:link)
-      let deadline = Date().addingTimeInterval(6)
-      while pair.sibling == -1, store.snapshot(mac).reportedBattery(64) != nil, store.snapshot(mac).reportedBattery(65) != nil, Date() < deadline {
+      let deadline = Date().addingTimeInterval(round == 0 ? 6 : 90)
+      while Date() < deadline, pair.sibling == -1 || store.snapshot(mac).reportedBattery(64) == nil || store.snapshot(mac).reportedBattery(65) == nil {
         try await Task.sleep(nanoseconds:1_000_000_000)
         _ = try await link.request(.dpGet,V3.tlv(1,Data([87,88,64,65])))
         pair = ears(mac,link:link)
@@ -160,9 +203,34 @@ struct RemoteFirmware: Equatable {
       let siblingOld = pair.sibling == nil || pair.sibling! < target
       if round == 0 { planned = max(1,(pair.own < target ? 1 : 0) + (siblingOld ? 1 : 0)) }
       if pair.own < target {
-        guard let device = store.device(mac) else { throw CloudError(message:"设备已解绑") }
+        guard var device = store.device(mac) else { throw CloudError(message:"设备已解绑") }
+        var origin = mac
+        // 只在首轮尝试双路。找不到副耳或不能隔离 SDK 时沿用逐耳升级。
+        if round == 0, siblingOld, device.knownDps?.contains(100) == true {
+          detail = "正在查找副耳"
+          do {
+            _ = try await link.request(.dpSet,V3.dpBool(100,true))
+            let found = await ble.findOTAPeer(mac)
+            guard ble.link(mac) === link else { throw V3Error.disconnected }
+            let main = link.peripheral.identifier
+            if let peer = found, peer != main, let address = V3.peerMAC(mac) {
+              let snapshot = store.snapshot(mac)
+              do { try FirmwareVersion.preflight(snapshot) }
+              catch { _ = try? await link.request(.dpSet,V3.dpBool(100,false)); throw error }
+              if parallel, FirmwareVersion.bothNeedUpdate(snapshot,target:target),
+                try await runParallel(mac:mac,main:main,peer:peer,file:file,recovering:false) {
+                // 和 Android 一样，回到普通连接核对两耳版本，未进入 loader 的旧耳仍可逐只补升。
+                detail = "正在回连并核对双耳版本"
+                link = try await waitReady(mac,timeout:180)
+                continue
+              }
+              device.peripheralID = peer.uuidString; origin = address
+            } else { _ = try? await link.request(.dpSet,V3.dpBool(100,false)) }
+          } catch V3Error.device(0x40) { /* 当前主耳为旧固件，继续按 DP89 流程升级 */ }
+          guard ble.link(mac) === link else { throw V3Error.disconnected }
+        }
         let total = max(planned,done+1), base = 5 + Float(done)*95/Float(total), share = 95/Float(total)
-        try await updater.upgrade(device:device,file:file,pair:true) { [weak self] value,label in
+        try await updater.upgrade(device:device,file:file,pair:true,origin:origin) { [weak self] value,label in
           self?.progress = max(self?.progress ?? 0,min(99,base + value * share / 100))
           self?.detail = label + (total > 1 ? " \(done+1)/\(total)" : "")
         }

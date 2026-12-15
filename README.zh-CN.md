@@ -11,6 +11,12 @@
 | 跑通真机控制 | [应用组装](App/AppModel.swift) · [BLEManager 与 DeviceLink](BLE/BLEManager.swift) · [状态同步](BLE/DeviceStatusSync.swift) |
 | 开发语音与对讲 | [V3.1 语音与 V3.2 共存](Reference/BLE_VOICE_v3.1.md) · [iOS 扩展](Reference/iOS-extensions.md) · [服务配置](Reference/Services.md) · [中继测试向量](Tests/relay-vectors.json) |
 
+## 1.0.2 更新
+
+新增功能卡片、后台 BLE 回连、动态设置面板、AI 字幕与对话记录、通话与会议录音、好友对讲控制和十段均衡器。配对流程、能力位和数据点见 [iOS 协议扩展](Reference/iOS-extensions.md)。双耳固件升级默认逐耳执行。
+
+请选用 **1.0.2 分支**获取上述更新。已有的 1.0.0 标签对应早期协议库。接入京东 JoyInside 时请自行实现[会话授权及角色接口](Reference/Services.md)，服务商凭证只保留在服务端。
+
 ## 运行 iOS 工程
 
 ```sh
@@ -23,7 +29,7 @@ open SiBoEarbuds.xcworkspace
 在 Xcode 选择 **SiBoEarbuds** scheme，最低支持 iOS 16。工程已包含 OTA SDK 与 MP3 编码依赖。
 
 - **模拟器演示** 在 Edit Scheme → Run → Arguments Passed On Launch 添加 `--ui-demo`。可再添加 `--ui-modern-firmware` 查看扩展 DP。演示数据保存在内存中，模拟器无法验证真实 BLE 链路。
-- **真机连接** 移除演示参数，在 Signing & Capabilities 配置自己的 Team 和唯一 Bundle ID。允许蓝牙权限，让测试耳机进入配对模式，点击「设备 → 添加设备」。内置 PID 为 `EARP01`、`EARP02`。其他兼容型号请先补充 [ProductCatalog](Data/Cloud.swift)。
+- **真机连接** 移除演示参数，在 Signing & Capabilities 配置自己的 Team 和唯一 Bundle ID。允许蓝牙权限，让测试耳机进入配对模式，点击「设备 → 添加设备」。内置 PID 为 `EARP01`、`EARP02`、`EARP03`。其他兼容型号请先补充 [ProductCatalog](Data/Cloud.swift)。
 - **首次绑定** 请使用有权操作的测试耳机。配对模式下重新绑定可能覆盖原密钥、重置配对设置。密钥保存在 iOS Keychain，本地模式无法通过云端恢复。
 
 ## 在现有 App 中读取左右耳电量

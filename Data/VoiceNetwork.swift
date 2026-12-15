@@ -56,6 +56,8 @@ import Network
   private var sending = false
   private var drainGeneration = 0
   private(set) var state = "空闲"
+  var realtime: () -> Bool = { false }
+  var subtitle: ((Bool,String) -> Void)?
   private(set) var text = ""
   private(set) var error = ""
   var control: ((UInt8, String?) -> Void)?
@@ -174,11 +176,11 @@ import Network
     onChange?()
   }
   private func show(_ message: [String: Any]) {
-    if let value = message["text"] as? String, !value.isEmpty { text = value; control?(6, value) }
+    if let value = message["text"] as? String, !value.isEmpty { text = value; subtitle?(message["type"] as? String == "stt", value); control?(6, value) }
   }
   func listen() {
     drainGeneration += 1; stoppingTTS = false; clear?()
-    sendJSON(["session_id": sessionID, "type": "listen", "state": "start", "mode": "auto"])
+    sendJSON(["session_id": sessionID, "type": "listen", "state": "start", "mode": realtime() ? "realtime" : "auto"])
   }
   func abort() {
     drainGeneration += 1; stoppingTTS = false; clear?()

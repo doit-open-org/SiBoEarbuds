@@ -2,7 +2,15 @@ import Foundation
 import AVFoundation
 import MP3Encoder
 
+enum RecordingKind: String, Codable, CaseIterable {
+  case call, memo
+  var stateDP: UInt8 { self == .call ? 74 : 92 }
+  var durationDP: UInt8 { self == .call ? 91 : 93 }
+  static func fromDevice(_ kind: UInt8?) -> Self { kind == 1 ? .memo : .call }
+  var title: String { self == .memo ? "会议录音" : "通话录音" }
+}
 struct LocalRecordingReport: Codable {
+  var kind: RecordingKind? = nil
   var mac: String
   var recId: UInt32
   var startedAt: String
@@ -69,18 +77,20 @@ enum LocalAudioEncoder {
 
 @MainActor final class LocalCallRecorder {
   struct Capture {
+    var kind: RecordingKind = .call
     var id: UInt32
     var started: Date
     var reason: UInt8
     var deviceLost: UInt32
     var source: URL
   }
-  private struct Current { var id: UInt32; var started: Date; var source: URL; var handle: FileHandle; var next: Int64? }
+  private struct Current { var kind: RecordingKind; var id: UInt32; var started: Date; var source: URL; var handle: FileHandle; var next: Int64? }
   private var current: Current?
   private let folder: URL
   private let finished: (Capture) -> Void
   private(set) var packets = 0
   var recording: Bool { current != nil }
+  var recordingCall: Bool { current?.kind == .call }
   init(folder: URL, finished: @escaping (Capture) -> Void) { self.folder = folder; self.finished = finished }
   func event(_ fields: [UInt8:Data]) {
     guard let event = fields[1]?.first else { return }
@@ -91,7 +101,7 @@ enum LocalAudioEncoder {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         let source = folder.appendingPathComponent(UUID().uuidString + ".frames")
         guard FileManager.default.createFile(atPath:source.path,contents:nil,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication]) else { return }
-        current = Current(id:id,started:Date(),source:source,handle:try FileHandle(forWritingTo:source),next:nil)
+        current = Current(kind:.fromDevice(fields[0x10]?.first),id:id,started:Date(),source:source,handle:try FileHandle(forWritingTo:source),next:nil)
         packets = 0
       } catch { current = nil }
     } else if event == 0x31, let id = fields[3].flatMap({V3.read32($0)}), id == current?.id {
@@ -114,7 +124,7 @@ enum LocalAudioEncoder {
   private func finish(reason: UInt8, lost: UInt32) {
     guard let c = current else { return }; current = nil
     try? c.handle.close()
-    finished(Capture(id:c.id,started:c.started,reason:reason,deviceLost:lost,source:c.source))
+    finished(Capture(kind:c.kind,id:c.id,started:c.started,reason:reason,deviceLost:lost,source:c.source))
   }
   func close() { finish(reason:3,lost:0) }
 }
@@ -126,11 +136,11 @@ enum LocalAudioEncoder {
   init(cloud: Cloud) {
     self.cloud = cloud
     if !cloud.store.isDemo {
-      let pending = UserDefaults.standard.stringArray(forKey: "deleted-recording-owners") ?? []
+      let pending = UserDefaults.standard.stringArray(forKey: QulianServer.current.key("deleted-recording-owners")) ?? []
       let failed = pending.filter { owner in
         do { try Self.removeFiles(owner); return false } catch { return true }
       }
-      UserDefaults.standard.set(failed, forKey: "deleted-recording-owners")
+      UserDefaults.standard.set(failed, forKey: QulianServer.current.key("deleted-recording-owners"))
     }
   }
   private static func removeFiles(_ owner: String) throws {
@@ -139,13 +149,13 @@ enum LocalAudioEncoder {
   }
   func deleteAccountData(_ owner: String) -> Bool {
     recordingEpochs[owner, default: 0] += 1
-    var pending = Set(UserDefaults.standard.stringArray(forKey: "deleted-recording-owners") ?? [])
+    var pending = Set(UserDefaults.standard.stringArray(forKey: QulianServer.current.key("deleted-recording-owners")) ?? [])
     pending.insert(owner)
-    UserDefaults.standard.set(Array(pending), forKey: "deleted-recording-owners")
+    UserDefaults.standard.set(Array(pending), forKey: QulianServer.current.key("deleted-recording-owners"))
     do {
       try Self.removeFiles(owner)
       pending.remove(owner)
-      UserDefaults.standard.set(Array(pending), forKey: "deleted-recording-owners")
+      UserDefaults.standard.set(Array(pending), forKey: QulianServer.current.key("deleted-recording-owners"))
       return true
     } catch { return false }
   }
@@ -179,10 +189,10 @@ enum LocalAudioEncoder {
     try FileManager.default.createDirectory(at:dest.deletingLastPathComponent(),withIntermediateDirectories:true)
     try FileManager.default.moveItem(at:part,to:dest)
     let reasons = ["hangup","disabled","role_switch","net","limit","nomem","encoder"]
-    let report = LocalRecordingReport(mac:mac,recId:capture.id,startedAt:ISO8601DateFormatter().string(from:capture.started),durationMs:result.durationMs,bytes:result.bytes,
+    let report = LocalRecordingReport(kind:capture.kind,mac:mac,recId:capture.id,startedAt:ISO8601DateFormatter().string(from:capture.started),durationMs:result.durationMs,bytes:result.bytes,
       endReason:Int(capture.reason) < reasons.count ? reasons[Int(capture.reason)] : "reason_\(capture.reason)",lostFrames:max(result.lost,Int(capture.deviceLost)))
     var entry = SavedRecording(id:id,path:relative,bytes:result.bytes,sha1:"",pending:false,mac:mac,name:name,durationMs:result.durationMs)
-    entry.startedAt = capture.started.timeIntervalSince1970; entry.report = report
+    entry.kind = capture.kind; entry.startedAt = capture.started.timeIntervalSince1970; entry.report = report
     catalog[id] = entry
     try RecordingStore.writeIndex(catalog,folder:folder)
     NotificationCenter.default.post(name:.localRecordingSaved,object:nil)

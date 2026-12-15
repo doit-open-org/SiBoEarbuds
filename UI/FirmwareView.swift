@@ -11,17 +11,25 @@ import UniformTypeIdentifiers
   @State private var importing = false
   @State private var confirm = false
   @State private var error = ""
+  @State private var showBound = false
+  @State private var keyword = ""
+  @State private var minimum: Int?
+  private var hits: [OTACandidate] {
+    updater.nearby.filter { candidate in
+      candidate.matches(keyword,minimum:minimum) && !store.devices.contains(where: { $0.peripheralID == candidate.id })
+    }
+  }
   init(app: AppModel, mac: String = "") {
     self.app = app
     _updater = ObservedObject(wrappedValue: app.firmware)
     _files = ObservedObject(wrappedValue: app.firmwareFiles)
     _store = ObservedObject(wrappedValue: app.store)
-    _selectedMAC = State(initialValue: mac.isEmpty ? app.store.devices.first?.mac ?? "" : mac)
+    _selectedMAC = State(initialValue: mac.isEmpty ? app.store.activeDevice?.mac ?? "" : mac)
   }
   private var selectedDevice: SavedDevice? {
     if let known = store.device(selectedMAC) { return known }
     guard let nearby = updater.nearby.first(where: { $0.id == selectedMAC }) else { return nil }
-    var device = SavedDevice(mac:nearby.id,pid:"JL_OTA")
+    var device = SavedDevice(mac:nearby.mac ?? nearby.id,pid:"JL_OTA")
     device.nickname = nearby.name; device.peripheralID = nearby.id
     return device
   }
@@ -51,37 +59,58 @@ import UniformTypeIdentifiers
           }
         }
       }
-      SectionLabel(text: "我的设备")
-      Card(flush: true) {
-        VStack(spacing: 0) {
-          if store.devices.isEmpty { Text("没有已绑定设备，可在下方扫描附近设备").foregroundColor(Design.sub) }
-          ForEach(store.devices) { device in
-            Button { selectedMAC = device.mac } label: {
-              HStack {
-                Image(systemName: selectedMAC == device.mac ? "largecircle.fill.circle" : "circle").foregroundColor(Design.primary)
-                Row(title: device.displayName, subtitle: "\(device.mac) · 当前版本 \(device.firmware.isEmpty ? "未知" : device.firmware)") { EmptyView() }
-              }
-            }.buttonStyle(.plain).disabled(updater.busy || updater.pairReservation != nil)
+      SectionLabel(text:"升级设备")
+      Card(flush:true) {
+        Button { showBound = true } label: {
+          Row(title:selectedDevice?.displayName ?? "选择设备",subtitle:selectedDevice.map { $0.mac }) {
+            Text("我的设备").font(.footnote).foregroundColor(Design.primary)
+            Image(systemName:"chevron.down")
           }
-        }
+        }.buttonStyle(.plain).disabled(updater.busy || updater.pairReservation != nil)
+      }.sheet(isPresented:$showBound) {
+        Screen {
+          Header(title:"我的设备")
+          if store.devices.isEmpty { Text("没有已绑定设备，请扫描附近设备") }
+          ForEach(store.devices) { device in
+            Button { selectedMAC = device.mac; showBound = false } label: {
+              Card(flush:true) {
+                Row(title:device.displayName,subtitle:device.mac) {
+                  Image(systemName:selectedMAC == device.mac ? "checkmark.circle.fill" : "circle").foregroundColor(Design.primary)
+                }
+              }
+            }.buttonStyle(.plain)
+          }
+        }.padding(.top,20).presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
       }
       HStack {
-        SectionLabel(text: "附近设备")
+        SectionLabel(text:"附近设备")
         Spacer()
         Button(updater.toolScanning ? "停止扫描" : "扫描") {
           if updater.toolScanning { updater.stopToolScan() }
           else { do { try updater.startToolScan() } catch { self.error = error.userMessage } }
         }.disabled(updater.busy || updater.pairReservation != nil)
       }
-      Card(flush:true) {
-        VStack(spacing:0) {
-          if updater.nearby.isEmpty { Text(updater.toolScanning ? "扫描中…" : "未发现设备").font(.subheadline).foregroundColor(Design.sub).padding(.vertical,16) }
-          ForEach(updater.nearby.filter { candidate in !store.devices.contains(where: { $0.peripheralID == candidate.id }) }.sorted { $0.rssi > $1.rssi }) { candidate in
-            Button { selectedMAC = candidate.id } label: {
-              Row(title:candidate.name,subtitle:"\(candidate.rssi) dBm") {
-                Image(systemName:selectedMAC == candidate.id ? "largecircle.fill.circle" : "circle").foregroundColor(Design.primary)
+      Card {
+        VStack(spacing:12) {
+          TextField("搜索名称、广播 MAC 或设备标识",text:$keyword).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+          Picker("信号过滤",selection:$minimum) {
+            Text("不限").tag(Int?.none)
+            ForEach([-90,-80,-70,-60],id:\.self) { n in Text("≥\(n)").tag(Optional(n)) }
+          }.pickerStyle(.segmented)
+          if hits.isEmpty {
+            Text(updater.toolScanning ? "扫描中…" : updater.nearby.isEmpty ? "未发现设备" : "没有匹配的设备").font(.footnote).foregroundColor(Design.sub)
+          } else {
+            ScrollView {
+              LazyVStack(spacing:0) {
+                ForEach(hits) { candidate in
+                  Button { selectedMAC = candidate.id } label: {
+                    Row(title:candidate.name,subtitle:"\(candidate.mac ?? candidate.id) · \(candidate.rssi) dBm") {
+                      Image(systemName:selectedMAC == candidate.id ? "checkmark.circle.fill" : "circle").foregroundColor(Design.primary)
+                    }
+                  }.buttonStyle(.plain).disabled(updater.busy || updater.pairReservation != nil)
+                }
               }
-            }.buttonStyle(.plain).disabled(updater.busy || updater.pairReservation != nil)
+            }.frame(height:min(300,CGFloat(hits.count)*87))
           }
         }
       }

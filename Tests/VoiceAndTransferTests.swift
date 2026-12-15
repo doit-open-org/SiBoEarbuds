@@ -1,4 +1,5 @@
 import XCTest
+import Network
 @testable import SiBoEarbuds
 
 final class VoiceAndTransferTests: XCTestCase {
@@ -95,6 +96,30 @@ final class VoiceAndTransferTests: XCTestCase {
     let a = FileCRC32.accumulate(Data("1234".utf8))
     XCTAssertEqual(FileCRC32.accumulate(Data("56789".utf8), from: a) ^ 0xFFFFFFFF, 0xCBF43926)
   }
+  @MainActor func testCallRecordingEventsOnlyRefreshCalls() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let link = FakeVoiceLink(), relay = FakeRelay()
+    link.routeEventDuringHello = true
+    let host = VoiceHost(link:link,relayFactory:{relay})
+    let recorder = LocalCallRecorder(folder:folder) { _ in }
+    host.makeRecorder = { recorder }
+    var changes = [Bool]()
+    host.onCallRecordingChanged = { changes.append(recorder.recordingCall) }
+    host.start(net:true,hosting:true)
+    defer { host.stop() }
+    for _ in 0..<30 { await Task.yield() }
+    XCTAssertTrue(host.active)
+    for kind: UInt8 in [1,0] {
+      let id = V3.tlv(3,V3.u32(UInt32(kind) + 1))
+      let start = V3.tlv(1,Data([0x30])) + V3.tlv(2,Data([1])) + V3.tlv(4,Data([1]))
+      link.notificationHandlers[0x42]?(start + id + V3.tlv(0x10,Data([kind])))
+      link.notificationHandlers[0x42]?(V3.tlv(1,Data([0x31])) + id)
+      if kind == 1 { XCTAssertTrue(changes.isEmpty) }
+    }
+    XCTAssertEqual(changes,[true,false])
+    XCTAssertFalse(link.requests.contains { $0.0 == .dpSet })
+  }
   @MainActor func testHelloRouteEventWinsOverStaleResponseAndYield() async throws {
     let link = FakeVoiceLink(), relay = FakeRelay()
     let host = VoiceHost(link: link, relayFactory: { relay })
@@ -102,6 +127,14 @@ final class VoiceAndTransferTests: XCTestCase {
     host.start(net: true, hosting: true)
     for _ in 0..<30 { await Task.yield() }
     XCTAssertTrue(host.snapshot.hello); XCTAssertTrue(host.snapshot.active); XCTAssertEqual(host.snapshot.route, 2)
+    let request = try XCTUnwrap(link.requests.first(where:{ $0.0 == .voiceHello }))
+    XCTAssertEqual(try V3.fields(request.1)[1]?.first,0x0F)
+    for role: UInt8 in [0,1] {
+      let caption = V3.tlv(1,Data([0x15])) + V3.tlv(0x11,Data([role])) + V3.tlv(0x12,Data("你好".utf8))
+      link.notificationHandlers[0x42]?(caption)
+    }
+    XCTAssertEqual(host.snapshot.subtitles.map(\.user),[true,false])
+    XCTAssertEqual(host.snapshot.subtitles.last?.text,"你好")
     let reg = try XCTUnwrap(relay.sent.first(where: { $0.count >= 8 && [UInt8]($0)[4] == 1 }))
     XCTAssertEqual(Data(reg.suffix(6)), Data([6,5,4,3,2,1]))
     host.setHosting(false)
@@ -141,6 +174,11 @@ final class VoiceAndTransferTests: XCTestCase {
     let rec = try XCTUnwrap(relay.sent.last(where: { $0.count >= 24 && [UInt8]($0)[4] == 0x31 }))
     XCTAssertEqual(V3.read32(rec, 16), 65536)
     XCTAssertEqual([UInt8](rec)[12], 2)
+    session.setOwner(3)
+    XCTAssertFalse(session.registered)
+    session.setOwner(0)
+    relay.onMessage?(IntercomProtocol.header(1,.registered) + Data([0,1,0,0,0,0,0,0]))
+    XCTAssertTrue(session.registered)
     session.setOwner(1)
     XCTAssertFalse(session.registered)
     XCTAssertTrue(relay.sent.contains { $0.count >= 8 && [UInt8]($0)[4] == 3 })
@@ -255,5 +293,221 @@ final class VoiceAndTransferTests: XCTestCase {
     written.append(contentsOf: data.dropFirst(5)); writes += 1
     transfer?.feedPRN(V3.tlv(1, Data([1])) + V3.tlv(2, V3.u32(UInt32(written.count)))
       + V3.tlv(3, V3.u32(FileCRC32.accumulate(Data(written.dropFirst(5))))))
+  }
+}
+
+// 只响应测试会话，禁止请求落到真实 AI 接口。
+private final class AIServiceFixture: URLProtocol {
+  static var reply: ((URLRequest) -> [String:Any])?
+  override class func canInit(with request:URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request:URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    guard let response = Self.reply?(request), let url = request.url,
+      let http = HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:nil),
+      let json = try? JSONSerialization.data(withJSONObject:response)
+    else { client?.urlProtocol(self,didFailWithError:URLError(.badServerResponse)); return }
+    client?.urlProtocol(self,didReceive:http,cacheStoragePolicy:.notAllowed)
+    client?.urlProtocol(self,didLoad:json)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
+}
+
+final class AiHistoryTests: XCTestCase {
+  @MainActor func testHistoryAcceptsAndroidPageFormats() throws {
+    let row = ["ask": "提问", "answer": "回答"]
+    for key in ["items", "records", "list", "chat_history", "histories", "data"] {
+      let result = try AiService.historyPage(["data": [key: [row], "total": 21]], page: 1)
+      XCTAssertEqual(result.records.first?.answer, "回答", key)
+      XCTAssertTrue(result.hasMore, key)
+    }
+    XCTAssertEqual(try AiService.historyPage([row], page: 1).records.count, 1)
+    XCTAssertFalse(try AiService.historyPage(["data": [row], "total": 21], page: 2).hasMore)
+    XCTAssertTrue(try AiService.historyPage(["items": [row], "has_more": true], page: 1).hasMore)
+    XCTAssertFalse(try AiService.historyPage(["items": [row], "total_page": 1, "has_more": true], page: 1).hasMore)
+  }
+
+  @MainActor func testHistoryOrdersAndDeduplicatesWithoutCollapsingNullIDs() throws {
+    let raw = Data(#"""
+    [
+      {"id":null,"ask":"第三问","answer":null,"create_time":"2026-10-16 15:23:00"},
+      {"id":10,"ask":"第二问","answer":"初稿","create_time":1792135320000},
+      {"id":2,"ask":"第一问","answer":"一","create_time":"2026-10-16 15:22:00"},
+      {"id":10,"ask":"第二问","answer":"更新","create_time":1792135320},
+      {"id":null,"ask":"更早","answer":"零","create_time":1792135200},
+      {"ask":"更早","answer":"零","create_time":1792135200}
+    ]
+    """#.utf8)
+    let records = try AiService.historyPage(JSONSerialization.jsonObject(with: raw), page: 1).records
+    XCTAssertEqual(records.map(\.ask), ["更早", "第一问", "第二问", "第三问"])
+    XCTAssertEqual(records.map(\.answer), ["零", "一", "更新", ""])
+  }
+
+  @MainActor private func service(_ handler: @escaping (URLRequest) -> [String: Any]) -> AiService {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [AIServiceFixture.self]
+    AIServiceFixture.reply = handler
+    let store = DeviceRepository(demo: false)
+    let device = SavedDevice(mac: "11:22:33:44:55:66", pid: "EARP02", aiDeviceID: "ab123456789012345678")
+    store.devices = [device]
+    return AiService(mac: device.mac, store: store, ble: nil, session: URLSession(configuration: config), aiBase: "https://voice.example.org")
+  }
+
+  override func tearDown() {
+    AIServiceFixture.reply = nil
+    super.tearDown()
+  }
+
+  @MainActor func testHistoryReadsDP75DirectlyAndKeepsPageOnError() async {
+    var pages = [String]()
+    let ai = service { request in
+      XCTAssertEqual(request.httpMethod, "GET")
+      XCTAssertEqual(request.url?.path, "/api/v1/chat_history/page/AB123456789012345678")
+      XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+      pages.append(request.url?.query ?? "")
+      switch pages.count {
+      case 1: return ["data": ["histories": [["id": 2, "ask": "新", "answer": "二"]], "total": 21]]
+      case 2: return ["data": ["unexpected": []]]
+      default: return ["data": [["id": 1, "ask": "旧", "answer": "一"], ["id": 2, "ask": "新", "answer": "二"]], "total": 21]
+      }
+    }
+    await ai.loadHistory(reset: true)
+    XCTAssertEqual(ai.history.map(\.ask), ["新"])
+    XCTAssertTrue(ai.hasMore)
+    await ai.loadHistory()
+    XCTAssertFalse(ai.error.isEmpty)
+    XCTAssertEqual(ai.history.map(\.ask), ["新"])
+    await ai.loadHistory()
+    XCTAssertEqual(ai.history.map(\.ask), ["旧", "新"])
+    XCTAssertFalse(ai.hasMore)
+    XCTAssertTrue(ai.error.isEmpty)
+    XCTAssertEqual(pages, ["page=1&page_size=20", "page=2&page_size=20", "page=2&page_size=20"])
+  }
+
+  @MainActor func testHistoryDistinguishesInvalidUnregisteredAndEmptyResults() async {
+    var responses: [[String: Any]] = [
+      ["data": ["unknown": []]], ["data": ["histories": [["ask": "缺字段"]]]],
+      ["code": 404], ["data": ["histories": []]]
+    ]
+    let ai = service { _ in responses.removeFirst() }
+    for expected in ["error", "error", "unregistered", "ready"] {
+      await ai.loadHistory(reset: true)
+      XCTAssertEqual(ai.state, expected)
+      XCTAssertEqual(ai.error.isEmpty, expected == "ready")
+      XCTAssertTrue(ai.history.isEmpty)
+    }
+  }
+}
+
+final class JoyInsideTests: XCTestCase {
+  private let mac = "11:22:33:44:55:66"
+  private func hello() throws -> VoiceHello {
+    var data = V3.tlv(1,Data([1])) + V3.tlv(2,Data([0x11,0x22,0x33,0x44,0x55,0x66]))
+    data += V3.tlv(4,Data("B0011122334455667788".utf8))
+    data += V3.tlv(6,Data([1,0x3E,0x80,40]))
+    data += V3.tlv(10,Data("test-product".utf8))
+    return try VoiceHello(data)
+  }
+  func testVoiceGrantRequiresBothFields() throws {
+    XCTAssertThrowsError(try JoyInsideSession.Grant([:]))
+    XCTAssertThrowsError(try JoyInsideSession.Grant(["botId":"example"]))
+    XCTAssertThrowsError(try JoyInsideSession.Grant(["accessToken":"example"]))
+    XCTAssertThrowsError(try JoyInsideSession.Grant(["botId":"example","accessToken":"bad\nvalue"]))
+    let grant = try JoyInsideSession.Grant(["botId":"demo","accessToken":"fixture"])
+    XCTAssertEqual(grant.bot, "demo")
+    XCTAssertEqual(grant.token, "fixture")
+  }
+  @MainActor func testJoyWireFormatPreservesOpusAndSeparatesProviders() throws {
+    let info = try hello()
+    XCTAssertNil(XiaozhiSession.otaHeaders(info)["Product-Id"])
+    XCTAssertNil(XiaozhiSession.otaHeaders(info)["Role-Id"])
+    let config = JoyInsideSession.audioConfiguration(info,mp3:false)
+    let input = try XCTUnwrap(config["input"] as? [String:Any])
+    let output = try XCTUnwrap(config["output"] as? [String:Any])
+    XCTAssertNil(config["binary"])
+    XCTAssertEqual(input["binary"] as? Bool,true)
+    XCTAssertEqual(output["binary"] as? Bool,false)
+    XCTAssertEqual(output["frameSizeMs"] as? String,"40")
+    let mp3 = JoyInsideSession.audioConfiguration(info,mp3:true)["output"] as? [String:Any]
+    XCTAssertEqual(mp3?["codec"] as? String,"mp3")
+    XCTAssertNil(mp3?["frameSizeMs"])
+  }
+  @MainActor func testAudioIsNotDecodedAsUTF8AndInterruptedRoundIsIgnored() throws {
+    let chat = JoyInsideSession(info:try hello())
+    var frames = [Data](), controls = [UInt8]()
+    chat.downlink = { frames.append($0) }
+    chat.control = { code,_ in controls.append(code) }
+    let bytes = Data([0xff,0xfe,0,0x80])
+    func packet(_ round:String) -> URLSessionWebSocketTask.Message {
+      .string(#"{"contentType":"TTS","content":{"roundId":"\#(round)","audioBase64":"\#(bytes.base64EncodedString())"}}"#)
+    }
+    chat.receive(packet("first"))
+    chat.abort()
+    chat.receive(packet("first"))
+    chat.receive(packet("second"))
+    chat.receive(.string(#"{"contentType":"EVENT","content":{"roundId":"first","eventType":"TTS_COMPLETE"}}"#))
+    XCTAssertEqual(controls,[2,2])
+    chat.receive(.data(bytes))
+    chat.receive(.string(#"{"contentType":"TTS","content":{"roundId":"second","finish":true}}"#))
+    XCTAssertEqual(controls,[2,2,3])
+    XCTAssertEqual(frames,[bytes,bytes,bytes])
+    chat.receive(.string(#"{"contentType":"TTS","content":{"audioBase64":"!"}}"#))
+    XCTAssertEqual(controls.last,5)
+    XCTAssertTrue(chat.error.contains("编码"))
+  }
+  @MainActor func testJoyAudioThroughSystemWebSocket() async throws {
+    // 只监听模拟器回环地址，走 URLSession 真正的分帧及 UTF-8 校验，不使用线上授权。
+    let options = NWParameters.tcp
+    options.requiredLocalEndpoint = .hostPort(host:.ipv4(.loopback),port:.any)
+    options.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(),at:0)
+    let listener = try NWListener(using:options)
+    let ready = expectation(description:"启动本机语音服务")
+    listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+    let bytes = Data([0xff,0x81,0x80,0xfe])
+    let text = #"{"contentType":"TTS","content":{"roundId":"语音","audioBase64":"\#(bytes.base64EncodedString())"}}"#
+    listener.newConnectionHandler = { connection in
+      connection.start(queue:.main)
+      connection.receiveMessage { _,_,_,_ in connection.cancel() }
+      for (opcode,data) in [(NWProtocolWebSocket.Opcode.text,Data(text.utf8)),(.binary,bytes)] {
+        let context = NWConnection.ContentContext(identifier:"测试",metadata:[NWProtocolWebSocket.Metadata(opcode:opcode)])
+        connection.send(content:data,contentContext:context,isComplete:true,completion:.idempotent)
+      }
+    }
+    listener.start(queue:.main)
+    defer { listener.cancel() }
+    await fulfillment(of:[ready],timeout:5)
+    let port = try XCTUnwrap(listener.port)
+    let url = try XCTUnwrap(URL(string:"ws://127.0.0.1:\(port.rawValue)/"))
+    let socket = URLSession.shared.webSocketTask(with:url)
+    socket.resume()
+    let deadline = Task {
+      try await Task.sleep(nanoseconds:5_000_000_000)
+      socket.cancel()
+    }
+    defer { deadline.cancel(); socket.cancel(with:.normalClosure,reason:nil) }
+    let chat = JoyInsideSession(info:try hello())
+    var received = [Data]()
+    chat.downlink = { received.append($0) }
+    for _ in 0..<2 { chat.receive(try await socket.receive()) }
+    XCTAssertEqual(received,[bytes,bytes])
+  }
+
+  @MainActor func testMp3TextDownlinkSplitsAtBLELimitAndDrainsBeforeStop() throws {
+    let chat = JoyInsideSession(info:try hello())
+    chat.downFrameMax = 3
+    var frames = [Data](), controls = [UInt8]()
+    var drained: (() -> Void)?
+    chat.control = { code,_ in controls.append(code) }
+    chat.downlink = { frames.append($0) }
+    chat.whenDrained = { drained = $0 }
+    chat.open(mcp:true,downCodec:0x10)
+    defer { chat.close() }
+    let data = Data([0xff,0xFB,0x88,0x20,0x18,0x79,0x80])
+    chat.receive(.string(#"{"contentType":"TTS","content":{"audioBase64":"\#(data.base64EncodedString())","finish":true}}"#))
+    XCTAssertEqual(frames.map(\.count),[3,3,1])
+    XCTAssertEqual(frames.reduce(Data(),+),data)
+    XCTAssertEqual(controls,[2])
+    drained?()
+    XCTAssertEqual(controls,[2,3])
   }
 }

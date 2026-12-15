@@ -15,6 +15,7 @@ struct Recording: Identifiable {
   var localURL: URL?
   var pending: Bool
   var startedAt: Double = 0
+  var kind: RecordingKind = .call
 }
 struct SavedRecording: Codable {
   var id: Int
@@ -29,6 +30,7 @@ struct SavedRecording: Codable {
   var hidden: Bool? = nil
   var report: LocalRecordingReport? = nil
   var serverID: Int? = nil
+  var kind: RecordingKind? = nil
 }
 @MainActor final class RecordingStore: ObservableObject {
   @Published var items: [Recording] = []
@@ -43,16 +45,18 @@ struct SavedRecording: Codable {
   @Published var nextCursor: Int?
   private let cloud: Cloud
   private let mac: String?
+  private let kind: RecordingKind?
   private var player: AVAudioPlayer?
   private var playingID: Int?
   private var progressTimer: Timer?
   private var catalog: [Int: SavedRecording] = [:]
   private var savedObserver: AnyCancellable?
-  init(cloud: Cloud, mac: String? = nil) {
+  init(cloud: Cloud, mac: String? = nil, kind: RecordingKind? = nil) {
+    self.kind = kind
     self.cloud = cloud; self.mac = mac
     savedObserver = NotificationCenter.default.publisher(for:.localRecordingSaved).sink { [weak self] _ in Task { await self?.refresh() } }
   }
-  private var listPath: String { "/api/v1/recordings?limit=50" + (mac.map { "&mac=" + $0 } ?? "") }
+  private var listPath: String { "/api/v1/recordings?limit=50" + (mac.map { "&mac=" + $0 } ?? "") + (kind.map { "&kind=" + $0.rawValue } ?? "") }
   static func directory(userID: String) -> URL {
     let digest = SHA256.hash(data:Data((Cloud.base + "/" + userID).utf8)).map { String(format:"%02x",$0) }.joined()
     return FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("Recordings/" + digest,isDirectory:true)
@@ -155,7 +159,8 @@ struct SavedRecording: Codable {
           durationMs: (row["durationMs"] as? NSNumber)?.intValue ?? local?.durationMs ?? 0,
           expiresAt: row["expiresAt"] as? String ?? "",
           localURL: url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil },
-          pending: local?.pending ?? false, startedAt:AiService.timestamp(row["startedAt"]))
+          pending: local?.pending ?? false, startedAt:AiService.timestamp(row["startedAt"]),
+          kind: local?.kind ?? RecordingKind(rawValue:row["kind"] as? String ?? "") ?? .call)
       }
       let reportedIDs = Set(rows.compactMap { ($0["id"] as? NSNumber)?.intValue })
       for (id, local) in catalog where remote[id] == nil && local.hidden != true && !reportedIDs.contains(id) {
@@ -164,7 +169,7 @@ struct SavedRecording: Codable {
           remote[id] = Recording(
             id: id, mac: local.mac, available: false, filename: local.name, bytes: local.bytes,
             sha1: local.sha1, durationMs: local.durationMs, expiresAt: "", localURL: u,
-            pending: local.pending, startedAt:local.startedAt ?? 0)
+            pending: local.pending, startedAt:local.startedAt ?? 0, kind:local.kind ?? .call)
         }
       }
       items = remote.values.sorted { $0.startedAt == $1.startedAt ? $0.id > $1.id : $0.startedAt > $1.startedAt }
@@ -194,7 +199,8 @@ struct SavedRecording: Codable {
           available: row["available"] as? Bool ?? false, filename: row["fileName"] as? String ?? local?.name ?? "通话录音",
           bytes: (row["bytes"] as? NSNumber)?.intValue ?? local?.bytes ?? 0, sha1: row["sha1"] as? String ?? local?.sha1 ?? "",
           durationMs: (row["durationMs"] as? NSNumber)?.intValue ?? local?.durationMs ?? 0, expiresAt: row["expiresAt"] as? String ?? "",
-          localURL: url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }, pending: local?.pending ?? false, startedAt:AiService.timestamp(row["startedAt"]))
+          localURL: url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }, pending: local?.pending ?? false, startedAt:AiService.timestamp(row["startedAt"]),
+          kind: local?.kind ?? RecordingKind(rawValue:row["kind"] as? String ?? "") ?? .call)
       }
       items = merged.values.sorted { $0.startedAt == $1.startedAt ? $0.id > $1.id : $0.startedAt > $1.startedAt }
       let next = (json["nextCursor"] as? NSNumber)?.intValue
@@ -240,7 +246,7 @@ struct SavedRecording: Codable {
     loadIndex()
     catalog[item.id] = SavedRecording(
       id: item.id, path: name, bytes: data.count, sha1: hash, pending: true, mac: item.mac,
-      name: item.filename, durationMs: item.durationMs, startedAt:AiService.timestamp(metadata["startedAt"]))
+      name: item.filename, durationMs: item.durationMs, startedAt:AiService.timestamp(metadata["startedAt"]),kind:item.kind)
     do { try saveIndex() } catch {
       catalog.removeValue(forKey: item.id)
       try? FileManager.default.removeItem(at: dest)
@@ -258,12 +264,12 @@ struct SavedRecording: Codable {
       return Recording(
         id: local.id, mac: local.mac, available: false, filename: local.name, bytes: local.bytes,
         sha1: local.sha1, durationMs: local.durationMs, expiresAt: "", localURL: url,
-        pending: local.pending, startedAt:local.startedAt ?? 0)
+        pending: local.pending, startedAt:local.startedAt ?? 0, kind:local.kind ?? .call)
     }.sorted { $0.startedAt == $1.startedAt ? $0.id > $1.id : $0.startedAt > $1.startedAt }
   }
   private func mark(_ id: Int) async throws {
     loadIndex()
-    guard var entry = catalog[id], entry.pending else { return }
+    guard let entry = catalog[id], entry.pending else { return }
     _ = try await cloud.authorized(
       "/api/v1/recordings/\(id)/downloaded", method: "POST",
       body: ["bytes": entry.bytes, "sha1": entry.sha1])

@@ -4,20 +4,23 @@ import SwiftUI
 @MainActor struct RecordingsView: View {
   let app: AppModel
   var mac: String? = nil
+  let kind: RecordingKind?
   @StateObject private var records: RecordingStore
   @State private var filter = 0
   @State private var settings = false
   @State private var hours = "24"
   @State private var error = ""
   @State private var savingRetention = false
-  init(app: AppModel, mac: String? = nil) {
+  init(app: AppModel, mac: String? = nil, kind: RecordingKind? = nil) {
+    let filterKind = kind ?? (mac == nil ? nil : .call)
+    self.kind = filterKind
     self.app = app
     self.mac = mac
-    _records = StateObject(wrappedValue: RecordingStore(cloud: app.cloud, mac: mac))
+    _records = StateObject(wrappedValue: RecordingStore(cloud: app.cloud, mac: mac, kind:filterKind))
   }
   var shown: [Recording] {
     records.items.filter { item in
-      (mac == nil || item.mac == mac)
+      (mac == nil || item.mac == mac) && (kind == nil || item.kind == kind)
         && (filter == 0
           || (filter == 1 ? item.localURL == nil && item.available : item.localURL != nil))
     }
@@ -25,7 +28,7 @@ import SwiftUI
   var body: some View {
     Screen {
       HStack {
-        Header(title: "录音文件", subtitle: mac == nil ? "保存每一次重要通话" : "这副耳机的通话录音")
+        Header(title: "录音文件", subtitle: kind.map { (mac == nil ? "全部设备的" : "这副耳机的") + $0.title } ?? "通话录音与会议录音")
         Spacer()
         Button {
           hours = String(records.retention)
@@ -69,7 +72,7 @@ import SwiftUI
           VStack(spacing: 10) {
             Image(systemName: "waveform").font(.system(size: 28)).foregroundColor(Design.primary)
             Text(["还没有录音文件", "没有待下载的录音", "还没有本地录音"][filter]).fontWeight(.semibold)
-            Text(filter == 2 ? "BLE 录音或云端下载完成后，可离线播放、分享和导出" : "开启耳机通话录音，通话结束后在这里查看")
+            Text(filter == 2 ? "BLE 录音或云端下载完成后，可离线播放、分享和导出" : "录音结束后在这里查看")
               .font(.system(size: 12)).foregroundColor(Design.sub)
           }.frame(maxWidth: .infinity).padding(25)
         }
@@ -85,7 +88,7 @@ import SwiftUI
               VStack(alignment: .leading, spacing: 5) {
                 HStack {
                   Text(item.filename).font(.system(size: 14.5, weight: .semibold)).lineLimit(1)
-                  Text("MP3").font(.system(size: 9)).foregroundColor(Design.muted).padding(3).overlay(RoundedRectangle(cornerRadius: 3).stroke(Design.border))
+                  Text(item.kind.title).font(.system(size: 9)).foregroundColor(Design.muted).padding(3).overlay(RoundedRectangle(cornerRadius: 3).stroke(Design.border))
                 }
                 Text("\(app.store.device(item.mac)?.displayName ?? "耳机录音") · \(ByteCountFormatter.string(fromByteCount: Int64(item.bytes), countStyle: .file))").font(.system(size: 11.5)).foregroundColor(Design.sub).lineLimit(1)
                 HStack(spacing: 4) {

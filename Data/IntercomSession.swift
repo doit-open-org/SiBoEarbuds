@@ -43,7 +43,7 @@ import Foundation
   }
   func start() {
     guard !closed else { return }
-    if net, owner != 1, !presenceRunning {
+    if net, owner != 1, owner != 3, !presenceRunning {
       presenceRunning = true; registered = false; peerOnline = false
       backoff = 2; registrationNext = now; misses = 0; kaPending = false
       pushNetwork?(); onChange?()
@@ -70,7 +70,7 @@ import Foundation
   }
   func setOwner(_ value: UInt8) {
     owner = value
-    if value == 1 { stopPresence(unregister: true) }
+    if value == 1 || value == 3 { stopPresence(unregister: true) }
     else if value == 0 { start() }
   }
   func setPair(_ value: UInt32) {
@@ -184,7 +184,7 @@ import Foundation
         else { push(0, reason: 14) }
       }
     case .signal:
-      guard owner != 1, presenceRunning, let signal = try? IntercomProtocol.parseSignal(data) else { return }
+      guard owner != 1, owner != 3, presenceRunning, let signal = try? IntercomProtocol.parseSignal(data) else { return }
       actions(call.receive(callID: header.call, signal: signal, now: now))
     case .media:
       guard header.call == call.id, call.state >= 4, let (codec, frames) = try? IntercomProtocol.parseMedia(data),

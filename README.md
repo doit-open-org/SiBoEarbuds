@@ -11,6 +11,12 @@ Read both batteries, configure gestures and exchange audio with compatible SiBo 
 | Test with an iPhone | Open [SiBoEarbuds.xcworkspace](SiBoEarbuds.xcworkspace) and follow the device steps below |
 | Implement voice or a relay | [Voice, routes and relay](Reference/Protocol.en.md#voice-and-routing) · [Service configuration](Reference/Services.md) · [Relay fixtures](Tests/relay-vectors.json) |
 
+## What's new in 1.0.2
+
+This branch adds feature cards, background BLE reconnection, dynamic settings, AI subtitles and history, call and meeting recordings, intercom controls and a ten-band EQ. See the [iOS protocol extensions](Reference/iOS-extensions.md) for pairing and data points. Firmware updates default to one earbud at a time.
+
+Choose the **1.0.2 branch** for these changes. The 1.0.0 tag contains the earlier codec. For JoyInside, implement [session and role authorization](Reference/Services.md) on your own server. Keep provider credentials off the device.
+
 ## Run the app
 
 ```sh
@@ -23,7 +29,7 @@ open SiBoEarbuds.xcworkspace
 Choose the **SiBoEarbuds** scheme in Xcode. The app targets iOS 16 or later. The workspace includes the OTA and MP3 dependencies.
 
 - **Simulator** — Add `--ui-demo` in Edit Scheme → Run → Arguments Passed On Launch. Add `--ui-modern-firmware` for the newer data points. Demo data stays in memory. The simulator cannot test a physical BLE link.
-- **iPhone** — Remove demo flags. Set your development team and unique bundle identifiers under Signing & Capabilities. Allow Bluetooth, put your own test earbuds into pairing mode, then select **设备 → 添加设备** (Devices → Add device). The built-in catalog recognizes `EARP01` and `EARP02`. For another compatible PID update [ProductCatalog](Data/Cloud.swift).
+- **iPhone** — Remove demo flags. Set your development team and unique bundle identifiers under Signing & Capabilities. Allow Bluetooth, put your own test earbuds into pairing mode, then select **设备 → 添加设备** (Devices → Add device). The built-in catalog recognizes `EARP01`, `EARP02` and `EARP03`. For another compatible PID update [ProductCatalog](Data/Cloud.swift).
 - **First binding** — Use a spare pair or a device you control. Binding in pairing mode can replace a prior owner's key and reset pairing settings. Keys are stored in the iOS Keychain. The local build cannot recover them from a server.
 
 ## Use only the Swift codec
