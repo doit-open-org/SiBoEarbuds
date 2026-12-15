@@ -69,7 +69,8 @@ IOS_TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17' bash Tools/verify_m
 技术交流、硬件定制或商业合作：
 
 - Email: [lihonggang@doit.am](mailto:lihonggang@doit.am)
-- YouTube: [https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO](https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO)
+- [购买 AI 耳机](https://www.doiting.com/product/ai-earphones/)
+- YouTube: [耳机演示](https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO) · [YouTube 短视频](https://youtube.com/shorts/MgogZIqFeKM?si=menJmvAih3FsCcPo)
 
 微信：
 

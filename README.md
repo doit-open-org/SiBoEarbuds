@@ -73,7 +73,8 @@ Original source and protocol documents are available under [MIT](LICENSE). Bundl
 For technical discussion, hardware customization, or business cooperation:
 
 - Email: [lihonggang@doit.am](mailto:lihonggang@doit.am)
-- YouTube: [https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO](https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO)
+- [Buy the AI earbuds](https://www.doiting.com/product/ai-earphones/)
+- YouTube: [Earbuds demo](https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO) · [YouTube Shorts](https://youtube.com/shorts/MgogZIqFeKM?si=menJmvAih3FsCcPo)
 
 WeChat:
 
