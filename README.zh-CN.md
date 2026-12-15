@@ -63,3 +63,16 @@ IOS_TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17' bash Tools/verify_m
 ## 许可
 
 本项目原创代码和协议文档采用 [MIT](LICENSE)。第三方组件保留原许可证，分发前请查看 [Jieli OTA SDK](Vendor/Jieli/NOTICE.md) 与 [LAME](Vendor/LAME/NOTICE.md)。发布自己的产品时请替换示例品牌素材。
+
+## 联系我们
+
+技术交流、硬件定制或商业合作：
+
+- Email: [lihonggang@doit.am](mailto:lihonggang@doit.am)
+- YouTube: [https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO](https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO)
+
+微信：
+
+![微信联系方式](docs/wechat_qrcode.jpg)
+
+欢迎交流 ESP32、AI 硬件和嵌入式系统开发。

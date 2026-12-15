@@ -67,3 +67,16 @@ Choose an installed simulator name for the last command. SwiftPM checks 800 cont
 ## License
 
 Original source and protocol documents are available under [MIT](LICENSE). Bundled third-party components retain their own terms. Review [Jieli OTA SDK](Vendor/Jieli/NOTICE.md) and [LAME](Vendor/LAME/NOTICE.md) before distributing an app. Replace the sample branding for your product.
+
+## Contact
+
+For technical discussion, hardware customization, or business cooperation:
+
+- Email: [lihonggang@doit.am](mailto:lihonggang@doit.am)
+- YouTube: [https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO](https://youtu.be/FmskD-Ef4Kw?si=aTvkeTW5U4s8iViO)
+
+WeChat:
+
+![WeChat contact](docs/wechat_qrcode.jpg)
+
+Discussions about ESP32, AI hardware, and embedded systems are welcome.
