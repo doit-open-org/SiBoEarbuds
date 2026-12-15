@@ -71,7 +71,6 @@ import SwiftUI
     firmware.stopToolScan(); firmwareFiles.stopReceiving()
     let needsPairing = await ble.removeAfterAccountDeletion(devices)
     store.notice = ""
-    store.deviceRemovalNotice = nil
     var notes: [String] = []
     if needsPairing { notes.append("部分耳机未完成本机解绑，再次添加时请按耳机说明进入配对模式。") }
     if !filesRemoved { notes.append("部分本地录音未能清除，请重新打开 App 完成清理。") }
@@ -105,12 +104,7 @@ import SwiftUI
     if !store.isDemo { Task { await cloud.flushUnbind() } }
   }
   func start() async {
-    guard !store.isDemo else {
-      if ProcessInfo.processInfo.arguments.contains("--ui-other-end-removal") {
-        cloud.removeDevicesUnboundElsewhere(store.devices.map(\.mac))
-      }
-      return
-    }
+    guard !store.isDemo else { return }
     guard !Cloud.base.isEmpty else { return }
     async let products: Void = ProductCatalog.shared.load()
     async let account: Void = cloud.synchronize()
