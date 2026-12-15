@@ -14,8 +14,6 @@ import SwiftUI
   @State private var invitation: Invitation?
   @State private var error = ""
   @State private var busy = false
-  @State private var progressText = ""
-  @State private var status = ""
   @State private var confirm = false
   @State private var confirmUnpair = false
   @State private var pendingPeer = ""
@@ -44,14 +42,13 @@ import SwiftUI
           HStack {
             TextField("000000", text: $token).keyboardType(.numberPad).textFieldStyle(
               .roundedBorder)
-              .disabled(busy)
             Button("下一步") { lookup() }.buttonStyle(PrimaryButton()).frame(width: 100).disabled(
               token.count != 6 || busy)
           }
           if !preview.isEmpty {
             Text("邀请来自 \(preview["owner"] ?? "好友") · 有效至 \(preview["expires"] ?? "—")").font(
               .system(size: 12))
-            Button("用当前耳机配对") { confirm = true }.buttonStyle(PrimaryButton()).disabled(busy)
+            Button("用当前耳机配对") { confirm = true }.buttonStyle(PrimaryButton())
           }
         }
       }
@@ -63,8 +60,8 @@ import SwiftUI
             .system(size: 12)
           ).foregroundColor(Design.sub)
           HStack {
-            Button("生成绑定码") { create() }.buttonStyle(OutlineButton()).disabled(busy)
-            Button("解除配对") { confirmUnpair = true }.buttonStyle(OutlineButton()).disabled(cloud.peers[mac] == nil || busy).accessibilityIdentifier("unpair-button")
+            Button("生成绑定码") { create() }.buttonStyle(OutlineButton())
+            Button("解除配对") { confirmUnpair = true }.buttonStyle(OutlineButton()).disabled(cloud.peers[mac] == nil || busy)
           }
         }
       }
@@ -81,25 +78,9 @@ import SwiftUI
           }
         }
       }
-    }.overlay(alignment: .bottom) {
-        if busy && !progressText.isEmpty {
-          ProgressView(progressText)
-            .padding(16).background(.regularMaterial).cornerRadius(12).padding()
-            .allowsHitTesting(false).accessibilityIdentifier("pairing-progress")
-        } else if !status.isEmpty {
-          Text(status).font(.system(size: 13)).foregroundColor(.white)
-            .padding(14).background(Design.text).cornerRadius(12).padding()
-            .allowsHitTesting(false)
-            .accessibilityIdentifier("pairing-result")
-        }
-      }
-      .task(id: status) {
-        guard !status.isEmpty else { return }
-        do { try await Task.sleep(nanoseconds: status.count > 20 ? 8_000_000_000 : 4_000_000_000); status = "" } catch {}
-      }
-      .navigationTitle("好友对讲").navigationBarTitleDisplayMode(.inline)
-      .task { try? await cloud.refreshPairing() }
-      .alert("确认配对？", isPresented: $confirm) {
+    }.navigationTitle("好友对讲").navigationBarTitleDisplayMode(.inline).task {
+      await app.cloud.synchronize()
+    }.alert("确认配对？", isPresented: $confirm) {
       Button("取消", role: .cancel) {}
       Button("确认") { accept() }
     } message: {
@@ -159,14 +140,15 @@ import SwiftUI
       Text(s).font(.system(size: 13))
     }
   }
-  func perform(progress: String = "", _ block: @escaping () async throws -> Void) {
+  func perform(_ block: @escaping () async throws -> Void) {
     guard !busy else { return }
-    busy = true; error = ""; status = ""
-    progressText = progress
+    busy = true
     Task {
-      defer { busy = false; progressText = "" }
+      defer { busy = false }
       do {
         try await block()
+        await app.cloud.synchronize()
+        error = ""
       } catch { self.error = error.userMessage }
     }
   }
@@ -192,20 +174,23 @@ import SwiftUI
     }
   }
   func accept() {
-    perform(progress: "正在配对…") {
-      status = try await cloud.changePairing(mac: mac, token: token)
+    perform {
+      _ = try await app.cloud.authorized(
+        "/api/v1/pair-tokens/\(token)/accept", method: "POST", body: ["mac": mac])
       preview = [:]
       token = ""
     }
   }
   func pair(_ peer: String) {
-    perform(progress: "正在配对…") {
-      status = try await cloud.changePairing(mac: mac, peer: peer)
+    perform {
+      _ = try await app.cloud.authorized(
+        "/api/v1/pairs", method: "POST", body: ["mac": mac, "peerMac": peer])
     }
   }
   func unpair() {
-    perform(progress: "正在解除配对…") {
-      status = try await cloud.changePairing(mac: mac)
+    perform {
+      _ = try await app.cloud.authorized(
+        "/api/v1/pairs/\(mac.replacingOccurrences(of:":",with:""))", method: "DELETE")
     }
   }
 }

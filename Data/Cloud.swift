@@ -110,8 +110,6 @@ struct AccountUser: Codable, Equatable {
   private var lastSync: Date?
   struct Peer { var mac: String; var name: String; var online: Bool; var mine: Bool }
   @Published var peers: [String: Peer] = [:]
-  @Published private(set) var changingPairing = false
-  private var pairingRevision = 0
   var tokenValue = ""
   private var loginTask: Task<Bool, Never>?
   private var loginEpoch = 0
@@ -248,7 +246,6 @@ struct AccountUser: Codable, Equatable {
     guard !deletingAccount else { throw CloudError(message: "正在注销账号，请稍候") }
     accountDeletionMessage = ""
     if store.isDemo {
-      store.deviceRemovalNotice = nil
       user = try AccountUser(["id":"demo","uid":"demo","account":body["account"] as? String ?? "qulian_demo","hasPassword":true])
       userID = "demo"; needLogin = false; error = ""; onAccountChanged?(); return
     }
@@ -257,7 +254,6 @@ struct AccountUser: Codable, Equatable {
     let result = try await accountRequest(path, "POST", body, merging && !tokenValue.isEmpty ? tokenValue : nil)
     guard epoch == loginEpoch else { throw CloudError(message: "登录操作已取消") }
     try saveLogin(result, requireKey: true)
-    store.deviceRemovalNotice = nil
     peers = [:]; lastSync = nil; onAccountChanged?()
     await synchronize(force: true)
   }
@@ -268,7 +264,6 @@ struct AccountUser: Codable, Equatable {
     try await performLogin(path: "/api/v1/auth/account-login", body: ["account":value,"password":password], merging: true)
   }
   private func clearLogin() {
-    store.deviceRemovalNotice = nil
     credentials.remove(); tokenValue = ""; userID = ""; user = nil; nickname = ""
     peers = [:]; needLogin = true; lastSync = nil
     defaults.removeObject(forKey: "last-account-id")
@@ -276,7 +271,6 @@ struct AccountUser: Codable, Equatable {
   }
   func logout() {
     guard !deletingAccount else { return }
-    store.deviceRemovalNotice = nil
     if store.isDemo { user = nil; userID = ""; needLogin = true; onAccountChanged?(); return }
     loginEpoch += 1; loginTask?.cancel(); loginTask = nil
     clearLogin(); onAccountChanged?()
@@ -372,116 +366,8 @@ struct AccountUser: Codable, Equatable {
   static func unboundElsewhere(server: Set<String>, local: [SavedDevice], owner: String) -> [String] {
     local.filter { !$0.pendingBind && $0.syncedUserID == owner && !server.contains($0.mac) }.map(\.mac)
   }
-  func removeDevicesUnboundElsewhere(_ macs: [String]) {
-    var messages: [String] = []
-    for mac in macs {
-      guard let device = store.device(mac) else { continue }
-      let name = device.nickname.isEmpty ? device.mac : device.nickname
-      if let ble = ble { ble.forget(mac) } else { store.remove(mac) }
-      messages.append("耳机「\(name)」已在其他端移除")
-    }
-    // Like Android's NoticesDialog, this notification is consumed on dismissal.
-    if !messages.isEmpty { store.deviceRemovalNotice = messages.joined(separator: "\n") }
-  }
-  private func pairingRows(_ response: [String: Any]) throws -> [[String: Any]] {
-    guard let rows = response["devices"] as? [[String: Any]],
-      rows.allSatisfy({ ($0["mac"] as? String).flatMap(V3.canonicalMAC) != nil }) else {
-      throw CloudError(message: "配对资料格式无效，请重新刷新")
-    }
-    return rows
-  }
-  private func applyPairing(_ rows: [[String: Any]]) {
-    var updated: [String: Peer] = [:]
-    for row in rows {
-      guard let mac = (row["mac"] as? String).flatMap(V3.canonicalMAC),
-        let ic = row["ic"] as? [String: Any], let peer = ic["peer"] as? [String: Any],
-        let other = (peer["mac"] as? String).flatMap(V3.canonicalMAC) else { continue }
-      updated[mac] = Peer(mac: other, name: peer["ownerNick"] as? String ?? "好友",
-        online: peer["online"] as? Bool ?? false, mine: peer["mine"] as? Bool ?? false)
-    }
-    // Publish the confirmed server relationship before waiting for any BLE writes.
-    peers = updated
-  }
-  private func syncPairingCodes(_ rows: [[String: Any]], epoch: Int, revision: Int) async throws -> Bool {
-    var complete = true
-    for row in rows {
-      guard epoch == loginEpoch, revision == pairingRevision, !deletingAccount else {
-        throw CloudError(message: "配对状态已变更，请刷新后查看")
-      }
-      guard let mac = (row["mac"] as? String).flatMap(V3.canonicalMAC), store.snapshot(mac).online else { continue }
-      let ic = row["ic"] as? [String: Any]
-      let code = (ic?["code"] as? NSNumber)?.uint32Value ?? 0
-      guard store.snapshot(mac).values[69]?.number != Int(Int32(bitPattern: code)) else { continue }
-      do {
-        if let link = ble?.link(mac) { try await link.setDP(V3.dpInt(69, code)) }
-        else { complete = false }
-      } catch { complete = false }
-    }
-    guard epoch == loginEpoch, revision == pairingRevision else { throw CloudError(message: "账号或配对已变更，请刷新") }
-    return complete
-  }
-  /// User-initiated pairing refresh never uses the 30-second background-sync throttle.
-  func refreshPairing() async throws {
-    guard !changingPairing else { throw CloudError(message: "正在处理对讲配对，请稍候") }
-    if store.isDemo { return }
-    pairingRevision += 1
-    _ = try await loadPairing(epoch: loginEpoch, revision: pairingRevision, syncCodes: false)
-  }
-  private func loadPairing(epoch: Int, revision: Int, syncCodes: Bool = true) async throws -> Bool {
-    let result = try await authorized("/api/v1/devices")
-    try Task.checkCancellation()
-    guard epoch == loginEpoch, revision == pairingRevision else { throw CloudError(message: "账号或配对已变更，请刷新") }
-    let rows = try pairingRows(result)
-    applyPairing(rows)
-    guard syncCodes else { return true }
-    return try await syncPairingCodes(rows, epoch: epoch, revision: revision)
-  }
-  func changePairing(mac: String, peer: String? = nil, token: String? = nil) async throws -> String {
-    guard !changingPairing, !deletingAccount else { throw CloudError(message: "正在处理账号或配对，请稍候") }
-    let removing = peer == nil && token == nil
-    changingPairing = true; pairingRevision += 1
-    let epoch = loginEpoch, revision = pairingRevision
-    defer { changingPairing = false }
-    let success = removing ? "已解除配对" : "配对成功"
-    if store.isDemo {
-      try await Task.sleep(nanoseconds: 350_000_000)
-      if removing {
-        let other = peers[mac]?.mac
-        peers.removeValue(forKey: mac)
-        if let other = other, peers[other]?.mac == mac { peers.removeValue(forKey: other) }
-      } else if let other = peer {
-        peers[mac] = Peer(mac: other, name: "我的耳机", online: true, mine: true)
-        peers[other] = Peer(mac: mac, name: "我的耳机", online: true, mine: true)
-      }
-      return success
-    }
-    let path = removing ? "/api/v1/pairs/\(mac.replacingOccurrences(of: ":", with: ""))"
-      : token.map { "/api/v1/pair-tokens/\($0)/accept" } ?? "/api/v1/pairs"
-    var body: [String: Any] = ["mac": mac]
-    if let peer = peer { body["peerMac"] = peer }
-    let response = try await authorized(path, method: removing ? "DELETE" : "POST", body: removing ? nil : body)
-    guard epoch == loginEpoch else { throw CloudError(message: "账号已切换，请刷新") }
-    lastSync = nil
-    // Keep the confirmed result even if the follow-up read fails.
-    var confirmedRows = try? pairingRows(response)
-    if let rows = confirmedRows { applyPairing(rows) }
-    else if removing {
-      let other = peers[mac]?.mac
-      peers.removeValue(forKey: mac)
-      if let other = other, peers[other]?.mac == mac { peers.removeValue(forKey: other) }
-      confirmedRows = ([mac] + (other.map { [$0] } ?? [])).map { ["mac": $0, "ic": ["code": 0]] }
-    }
-    do {
-      let synced = try await loadPairing(epoch: epoch, revision: revision)
-      return synced ? success : success + "，耳机设置待重连后同步"
-    } catch {
-      guard epoch == loginEpoch else { throw error }
-      if let rows = confirmedRows { _ = try? await syncPairingCodes(rows, epoch: epoch, revision: revision) }
-      return success + "，最新资料暂未获取，请稍后重新进入"
-    }
-  }
   func synchronize(force: Bool = false) async {
-    guard !deletingAccount, !changingPairing else { return }
+    guard !deletingAccount else { return }
     guard !syncing else { if force { forceAfterSync = true }; return }
     if !force, let last = lastSync, Date().timeIntervalSince(last) < 30 { return }
     syncing = true
@@ -499,18 +385,20 @@ struct AccountUser: Codable, Equatable {
     }
     do {
       let revision = bindingRevision
-      let pairRevision = pairingRevision
       let r = try await authorized("/api/v1/devices")
-      guard epoch == loginEpoch, pairRevision == pairingRevision, !changingPairing else { return }
+      guard epoch == loginEpoch else { return }
       guard let list = r["devices"] as? [[String:Any]], list.allSatisfy({ ($0["mac"] as? String).flatMap(V3.canonicalMAC) != nil }) else { throw CloudError(message:"设备列表格式无效") }
       let serverMACs = Set(list.compactMap { ($0["mac"] as? String).flatMap(V3.canonicalMAC) })
       if revision == bindingRevision {
-        removeDevicesUnboundElsewhere(Self.unboundElsewhere(server:serverMACs,local:store.devices,owner:owner))
+        for mac in Self.unboundElsewhere(server:serverMACs,local:store.devices,owner:owner) {
+          if let ble = ble { ble.forget(mac) } else { store.remove(mac) }
+          store.notice = "耳机已在其他端移除"
+        }
       }
       let pending = Set(pendingUnbinds)
       var nextPeers: [String: Peer] = [:]
       for row in list {
-        guard epoch == loginEpoch, pairRevision == pairingRevision, !changingPairing else { return }
+        guard epoch == loginEpoch else { return }
         guard let rawMac = row["mac"] as? String, let mac = V3.canonicalMAC(rawMac),
           let pid = row["pid"] as? String, !pending.contains(mac)
         else { continue }
@@ -553,7 +441,7 @@ struct AccountUser: Codable, Equatable {
           }
         }
       }
-      guard epoch == loginEpoch, pairRevision == pairingRevision, !changingPairing else { return }
+      guard epoch == loginEpoch else { return }
       peers = nextPeers; lastSync = Date()
       for mac in r["transferred"] as? [String] ?? [] {
         if let canonical = V3.canonicalMAC(mac) { ble?.forget(canonical) }

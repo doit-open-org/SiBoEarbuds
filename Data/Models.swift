@@ -128,7 +128,6 @@ final class SecureStore {
   @Published var devices: [SavedDevice] = []
   @Published var snapshots: [String: DeviceSnapshot] = [:]
   @Published var notice = ""
-  @Published var deviceRemovalNotice: String?
   init(demo: Bool? = nil) {
     isDemo = demo ?? (ProcessInfo.processInfo.arguments.contains("--ui-demo") || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil)
     if isDemo {

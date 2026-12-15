@@ -47,26 +47,6 @@ final class NavigationTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["没找到设备"].waitForExistence(timeout: 5))
     XCTAssertEqual(app.scrollViews.firstMatch.frame.width, app.windows.firstMatch.frame.width, accuracy: 1)
   }
-  @MainActor func testOtherEndRemovalNoticeIsConsumedAndDoesNotRemainOnHome() {
-    let app = XCUIApplication()
-    app.launchArguments = ["--ui-demo", "--ui-other-end-removal"]
-    app.launch()
-    let message = "耳机「智能耳机 Pro（演示）」已在其他端移除"
-    let alert = app.alerts["提示"]
-    XCTAssertTrue(alert.waitForExistence(timeout:10))
-    XCTAssertTrue(alert.staticTexts[message].exists)
-    alert.buttons["知道了"].tap()
-    XCTAssertTrue(app.staticTexts["添加你的第一个设备"].waitForExistence(timeout:5))
-    XCTAssertFalse(app.staticTexts[message].exists)
-    app.tabBars.buttons["我的"].tap()
-    app.tabBars.buttons["设备"].tap()
-    XCUIDevice.shared.press(.home)
-    app.activate()
-    XCTAssertTrue(app.staticTexts["添加你的第一个设备"].waitForExistence(timeout:5))
-    XCTAssertFalse(app.alerts["提示"].exists)
-    XCTAssertFalse(app.staticTexts[message].exists)
-    XCTAssertFalse(app.staticTexts["耳机已在其他端移除"].exists)
-  }
   @MainActor func testOfflineUnbindPreservesOtherDevice() {
     let app = launch(["--ui-two-devices", "--ui-offline"])
     openSettings(app)

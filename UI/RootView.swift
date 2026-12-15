@@ -33,14 +33,6 @@ import SwiftUI
     .environmentObject(navigation)
     .tint(Design.primary)
     .preferredColorScheme(.light)
-    .alert("提示", isPresented: Binding(
-      get: { store.deviceRemovalNotice != nil },
-      set: { if !$0 { store.deviceRemovalNotice = nil } }
-    ), presenting: store.deviceRemovalNotice) { _ in
-      Button("知道了", role: .cancel) { store.deviceRemovalNotice = nil }
-    } message: { message in
-      Text(message)
-    }
     .onChange(of:store.devices.map(\.mac)) { macs in navigation.reconcileDevices(Set(macs)) }
     .onChange(of:navigation.selectedTab) { _ in navigation.switchedTab() }
     .onChange(of:cloud.userID) { _ in navigation.switchedTab(); navigation.selectedTab = 0 }
