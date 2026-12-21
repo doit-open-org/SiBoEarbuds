@@ -11,16 +11,18 @@
 | 跑通真机控制 | [应用组装](App/AppModel.swift) · [BLEManager 与 DeviceLink](BLE/BLEManager.swift) · [状态同步](BLE/DeviceStatusSync.swift) |
 | 开发语音与对讲 | [V3.1 语音与 V3.2 共存](Reference/BLE_VOICE_v3.1.md) · [iOS 扩展](Reference/iOS-extensions.md) · [服务配置](Reference/Services.md) · [中继测试向量](Tests/relay-vectors.json) |
 
-## 1.0.2 更新
+## 1.0.3 更新
 
-新增功能卡片、后台 BLE 回连、动态设置面板、AI 字幕与对话记录、通话与会议录音、好友对讲控制和十段均衡器。配对流程、能力位和数据点见 [iOS 协议扩展](Reference/iOS-extensions.md)。双耳固件升级默认逐耳执行。
+服务端隐藏好友设备地址时，对讲页仍能显示好友昵称和在线状态。可下拉刷新，好友接受邀请后配对状态会自动更新。对方离线时也能解除配对，操作前会提示确认耳机和好友。
 
-请选用 **1.0.2 分支**获取上述更新。已有的 1.0.0 标签对应早期协议库。接入京东 JoyInside 时请自行实现[会话授权及角色接口](Reference/Services.md)，服务商凭证只保留在服务端。
+iOS 依次订阅 FF02 和 FF04。协议库兼容对讲上行 C3 的尾部填充，仍会拒绝截断帧。详见[协议说明](Reference/iOS-extensions.md#intercom)和[回归测试](Tests/VoiceAndTransferTests.swift)。
+
+接入京东 JoyInside 时请自行实现[会话授权及角色接口](Reference/Services.md)，服务商凭证只保留在服务端。
 
 ## 运行 iOS 工程
 
 ```sh
-git clone https://github.com/doit-open-org/SiBoEarbuds.git
+git clone --branch 1.0.3 https://github.com/doit-open-org/SiBoEarbuds.git
 cd SiBoEarbuds
 swift test
 open SiBoEarbuds.xcworkspace

@@ -11,16 +11,18 @@ Read both batteries, configure gestures and exchange audio with compatible SiBo 
 | Test with an iPhone | Open [SiBoEarbuds.xcworkspace](SiBoEarbuds.xcworkspace) and follow the device steps below |
 | Implement voice or a relay | [Voice, routes and relay](Reference/Protocol.en.md#voice-and-routing) · [Service configuration](Reference/Services.md) · [Relay fixtures](Tests/relay-vectors.json) |
 
-## What's new in 1.0.2
+## What's new in 1.0.3
 
-This branch adds feature cards, background BLE reconnection, dynamic settings, AI subtitles and history, call and meeting recordings, intercom controls and a ten-band EQ. See the [iOS protocol extensions](Reference/iOS-extensions.md) for pairing and data points. Firmware updates default to one earbud at a time.
+The intercom screen now shows your friend’s name and online status even when the server masks their device address. Pull to refresh or wait for an invite to be accepted. You can unpair an offline friend after confirming which earbuds to disconnect.
 
-Choose the **1.0.2 branch** for these changes. The 1.0.0 tag contains the earlier codec. For JoyInside, implement [session and role authorization](Reference/Services.md) on your own server. Keep provider credentials off the device.
+The iOS app subscribes to FF02 before FF04. The codec accepts trailing padding in C3 intercom uplinks while still rejecting truncated frames. See the [wire format](Reference/iOS-extensions.md#intercom) and [regression tests](Tests/VoiceAndTransferTests.swift).
+
+For JoyInside, implement [session and role authorization](Reference/Services.md) on your own server. Keep provider credentials off the device.
 
 ## Run the app
 
 ```sh
-git clone https://github.com/doit-open-org/SiBoEarbuds.git
+git clone --branch 1.0.3 https://github.com/doit-open-org/SiBoEarbuds.git
 cd SiBoEarbuds
 swift test
 open SiBoEarbuds.xcworkspace

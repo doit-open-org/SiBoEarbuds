@@ -113,6 +113,26 @@ final class NavigationTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["个人信息"].firstMatch.exists)
     XCTAssertFalse(app.staticTexts["录音文件"].exists)
   }
+  @MainActor func testFriendUnpairNeedsConfirmationEvenWhenPeerOffline() {
+    let app = launch(["--ui-paired-friend"])
+    app.buttons["feature-好友对讲"].tap()
+    app.staticTexts["好友配对"].tap()
+    let button = app.buttons["unpair-button"]
+    XCTAssertTrue(button.waitForExistence(timeout: 5))
+    reveal(button, app: app)
+    XCTAssertTrue(app.staticTexts["已和小明配对"].exists)
+    XCTAssertTrue(app.staticTexts["对方离线"].exists)
+    XCTAssertTrue(button.isEnabled)
+    button.tap()
+    let alert = app.alerts["解除配对？"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 3))
+    alert.buttons["取消"].tap()
+    XCTAssertTrue(app.staticTexts["已和小明配对"].exists)
+    button.tap()
+    alert.buttons["解除"].tap()
+    XCTAssertTrue(app.staticTexts["未配对"].waitForExistence(timeout: 5))
+    XCTAssertFalse(button.exists)
+  }
   @MainActor func testInviteSheetKeepsCodeWhenSharingAndDismissesCleanly() {
     let app = launch()
     app.buttons["feature-好友对讲"].tap()

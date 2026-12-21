@@ -1,4 +1,7 @@
 import Foundation
+#if DEBUG
+import OSLog
+#endif
 
 @MainActor final class IntercomSession {
   let info: VoiceHello
@@ -36,6 +39,19 @@ import Foundation
   var downlink: (([SequencedAudio]) -> Void)?
   var control: ((Int, UInt8, IntercomCodec?, UInt16, @escaping (Bool) -> Void) -> Void)?
   private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+  #if DEBUG
+  private static let log = Logger(subsystem: "org.example.SiBoEarbuds", category: "Intercom")
+  private var traced = Set<String>()
+  private var initialFrames = (tx: 0, rx: 0)
+  #endif
+  // 两端按临时通话编号对照。媒体路径每类只记一次，不记录对讲码、设备身份或音频。
+  func trace(_ message: @autoclosure () -> String, once key: String? = nil, id: UInt16? = nil) {
+    #if DEBUG
+    if let key, !traced.insert(key).inserted { return }
+    let line = "INTERCOM id=\(id ?? call.id) state=\(state) \(message())"
+    Self.log.debug("\(line, privacy: .public)")
+    #endif
+  }
   init(info: VoiceHello, pair: UInt32, relay: RelayPort) {
     self.info = info; self.pair = pair; self.relay = relay
     call.offers = info.codecs
@@ -95,14 +111,27 @@ import Foundation
     guard !closed else { return }
     for action in list {
       switch action {
-      case .send(let id, let signal): relay.send(IntercomProtocol.signal(pair, id, signal))
+      case .send(let id, let signal):
+        trace("SIG_TX kind=\(signal.kind) reason=\(signal.reason)", id: id)
+        relay.send(IntercomProtocol.signal(pair, id, signal))
       case .state(let state, let codec, let id):
+        #if DEBUG
+        if state == 1 || state == 3 {
+          traced.removeAll()
+          initialFrames = (txFrames,rxFrames)
+        }
+        #endif
+        trace("STATE codec=\(codec?.id ?? 0) bitrate=\(codec?.bitrate ?? 0) dms=\(codec?.frameDms ?? 0) pktFrames=\(codec?.packetFrames ?? 0)", id: id)
         if state != 1 { dialDeadline = nil }
         if state >= 4 { up = [] }
         if state != 3 { push(state, codec: codec, callID: id) }
         if state == 3, dialWas { dialWas = false; actions(call.answer(now: now)) }
         onChange?()
-      case .ended(let reason): up = []; push(0, reason: reason); onChange?()
+      case .ended(let reason):
+        #if DEBUG
+        trace("END reason=\(reason) tx=\(txFrames - initialFrames.tx) rx=\(rxFrames - initialFrames.rx)")
+        #endif
+        up = []; push(0, reason: reason); onChange?()
       case .askRing(let id, let codec):
         dialWas = dialDeadline != nil; dialDeadline = nil
         push(3, codec: codec, callID: id) { [weak self] ok in
@@ -114,6 +143,9 @@ import Foundation
   }
   func deviceEvent(_ fields: [UInt8: Data]) {
     guard !closed else { return }
+    if let event = fields[1]?.first, (0x20...0x23).contains(event) {
+      trace("BLE_EVENT type=\(event) reason=\(fields[2]?.first ?? 0)")
+    }
     switch fields[1]?.first ?? 0 {
     case 0x20:
       guard call.state == 0 else { return }
@@ -165,11 +197,18 @@ import Foundation
   }
   private func flushUp() {
     guard !up.isEmpty, let codec = call.codec else { return }
-    if let data = try? IntercomProtocol.media(pair, call.id, codec.id, up) { relay.send(data); txFrames += up.count }
+    if let data = try? IntercomProtocol.media(pair, call.id, codec.id, up) {
+      trace("MEDIA_TX frames=\(up.count) codec=\(codec.id)", once: "tx")
+      relay.send(data); txFrames += up.count
+    }
     up = []
   }
   private func receive(_ data: Data) {
-    guard !closed, let header = try? IntercomProtocol.parseHeader(data), header.pair == pair else { return }
+    guard !closed else { return }
+    guard let header = try? IntercomProtocol.parseHeader(data), header.pair == pair else {
+      trace("UDP_DROP header/pair bytes=\(data.count)", once: "header")
+      return
+    }
     let b = [UInt8](data)
     switch header.kind {
     case .registered, .alive:
@@ -185,10 +224,19 @@ import Foundation
       }
     case .signal:
       guard owner != 1, owner != 3, presenceRunning, let signal = try? IntercomProtocol.parseSignal(data) else { return }
+      trace("SIG_RX kind=\(signal.kind) reason=\(signal.reason)", id: header.call)
       actions(call.receive(callID: header.call, signal: signal, now: now))
     case .media:
-      guard header.call == call.id, call.state >= 4, let (codec, frames) = try? IntercomProtocol.parseMedia(data),
-        codec == call.codec?.id else { return }
+      guard header.call == call.id, call.state >= 4 else {
+        trace("MEDIA_DROP call/state", once: "call"); return
+      }
+      guard let (codec, frames) = try? IntercomProtocol.parseMedia(data) else {
+        trace("MEDIA_DROP malformed bytes=\(data.count)", once: "malformed"); return
+      }
+      guard codec == call.codec?.id else {
+        trace("MEDIA_DROP codec=\(codec) expected=\(call.codec?.id ?? 0)", once: "codec"); return
+      }
+      trace("MEDIA_RX frames=\(frames.count) codec=\(codec)", once: "rx")
       actions(call.mediaReceived(callID: header.call, now: now))
       rxFrames += frames.count; downlink?(frames)
     default: break

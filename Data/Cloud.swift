@@ -143,10 +143,26 @@ struct AccountUser: Codable, Equatable {
   var onAccountDeleted: ((String) async -> String)?
   typealias AccountRequest = (String, String, [String: Any]?, String?) async throws -> [String: Any]
   private let accountRequest: AccountRequest
+  private let hasAccountService: Bool
   private let credentials: AccountCredentials
   private let defaults: UserDefaults
   private var lastSync: Date?
-  struct Peer { var mac: String; var name: String; var online: Bool; var mine: Bool }
+  struct Peer {
+    var mac: String
+    var name: String
+    var online: Bool
+    var mine: Bool
+
+    // 跨账号时服务端只给脱敏地址，好友关系以 ic.peer 为准。只有自己的耳机能用地址查本机设备。
+    var localMAC: String? { mine ? V3.canonicalMAC(mac) : nil }
+    static func parse(_ row: [String: Any]) -> Peer? {
+      guard let ic = row["ic"] as? [String: Any], let peer = ic["peer"] as? [String: Any] else { return nil }
+      let raw = peer["mac"] as? String ?? ""
+      let nick = (peer["ownerNick"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      return Peer(mac: V3.canonicalMAC(raw) ?? raw, name: nick.isEmpty ? "好友" : nick,
+        online: peer["online"] as? Bool ?? false, mine: peer["mine"] as? Bool ?? false)
+    }
+  }
   @Published var peers: [String: Peer] = [:]
   @Published private(set) var changingPairing = false
   private var pairingRevision = 0
@@ -161,6 +177,8 @@ struct AccountUser: Codable, Equatable {
   init(store: DeviceRepository, credentials: AccountCredentials = .keychain, defaults: UserDefaults = .standard, accountRequest: AccountRequest? = nil) {
     self.credentials = credentials; self.defaults = defaults
     self.store = store
+    // 测试注入的请求实现不依赖服务器地址，默认传输仍需配置 HTTPS 服务。
+    self.hasAccountService = accountRequest != nil || !Self.base.isEmpty
     self.accountRequest = accountRequest ?? { path, method, body, token in
       try await Cloud.request(base: Cloud.base, path: path, method: method, body: body, auth: token)
     }
@@ -176,6 +194,12 @@ struct AccountUser: Codable, Equatable {
       }
     }
     if store.isDemo { user = try? AccountUser(["id":"demo", "uid":"demo", "account":"qulian_demo", "hasPassword":!ProcessInfo.processInfo.arguments.contains("--ui-no-password")]); userID = "demo" }
+    #if DEBUG
+    if store.isDemo, ProcessInfo.processInfo.arguments.contains("--ui-paired-friend"), let mac = store.activeDevice?.mac {
+      let peer: [String: Any] = ["mine": false, "mac": "**:**:**:**:12:34", "ownerNick": "小明", "online": false]
+      applyPairing([["mac": mac, "ic": ["peer": peer]]])
+    }
+    #endif
   }
   var accessKey: String {
     defaults.bool(forKey:"server-login-required") ? "" : credentials.read()
@@ -238,7 +262,7 @@ struct AccountUser: Codable, Equatable {
     defaults.removeObject(forKey: "account-key-invalid")
   }
   func ensureLogin() async -> Bool {
-    guard !Self.base.isEmpty else { return false }
+    guard hasAccountService else { return false }
     guard !deletingAccount else { return false }
     guard !store.isDemo else { return false }
     if !tokenValue.isEmpty && !userID.isEmpty { return true }
@@ -267,7 +291,7 @@ struct AccountUser: Codable, Equatable {
   }
   func authorized(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {
     guard !deletingAccount else { throw CloudError(message: "正在注销账号，请稍候") }
-    guard !Self.base.isEmpty else { throw CloudError(message: "本地模式未配置云服务") }
+    guard hasAccountService else { throw CloudError(message: "本地模式未配置云服务") }
     guard await ensureLogin() else { throw CloudError(message: error.isEmpty ? "请先登录账号" : error) }
     let epoch = loginEpoch, account = userID
     do {
@@ -440,11 +464,8 @@ struct AccountUser: Codable, Equatable {
   private func applyPairing(_ rows: [[String: Any]]) {
     var updated: [String: Peer] = [:]
     for row in rows {
-      guard let mac = (row["mac"] as? String).flatMap(V3.canonicalMAC),
-        let ic = row["ic"] as? [String: Any], let peer = ic["peer"] as? [String: Any],
-        let other = (peer["mac"] as? String).flatMap(V3.canonicalMAC) else { continue }
-      updated[mac] = Peer(mac: other, name: peer["ownerNick"] as? String ?? "好友",
-        online: peer["online"] as? Bool ?? false, mine: peer["mine"] as? Bool ?? false)
+      guard let mac = (row["mac"] as? String).flatMap(V3.canonicalMAC) else { continue }
+      updated[mac] = Peer.parse(row)
     }
     // Publish the confirmed server relationship before waiting for any BLE writes.
     peers = updated
@@ -472,19 +493,18 @@ struct AccountUser: Codable, Equatable {
     guard !changingPairing else { throw CloudError(message: "正在处理对讲配对，请稍候") }
     if store.isDemo { return }
     pairingRevision += 1
-    _ = try await loadPairing(epoch: loginEpoch, revision: pairingRevision, syncCodes: false)
+    _ = try await loadPairing(epoch: loginEpoch, revision: pairingRevision)
   }
   func syncIntercomCode() async throws {
     guard !store.isDemo, !changingPairing, !deletingAccount, await ensureLogin() else { return }
     _ = try await loadPairing(epoch:loginEpoch,revision:pairingRevision)
   }
-  private func loadPairing(epoch: Int, revision: Int, syncCodes: Bool = true) async throws -> Bool {
+  private func loadPairing(epoch: Int, revision: Int) async throws -> Bool {
     let result = try await authorized("/api/v1/devices")
     try Task.checkCancellation()
     guard epoch == loginEpoch, revision == pairingRevision else { throw CloudError(message: "账号或配对已变更，请刷新") }
     let rows = try pairingRows(result)
     applyPairing(rows)
-    guard syncCodes else { return true }
     return try await syncPairingCodes(rows, epoch: epoch, revision: revision)
   }
   func changePairing(mac: String, peer: String? = nil, token: String? = nil) async throws -> String {
@@ -497,7 +517,7 @@ struct AccountUser: Codable, Equatable {
     if store.isDemo {
       try await Task.sleep(nanoseconds: 350_000_000)
       if removing {
-        let other = peers[mac]?.mac
+        let other = peers[mac]?.localMAC
         peers.removeValue(forKey: mac)
         if let other = other, peers[other]?.mac == mac { peers.removeValue(forKey: other) }
       } else if let other = peer {
@@ -517,10 +537,11 @@ struct AccountUser: Codable, Equatable {
     var confirmedRows = try? pairingRows(response)
     if let rows = confirmedRows { applyPairing(rows) }
     else if removing {
-      let other = peers[mac]?.mac
+      let other = peers[mac]?.localMAC
       peers.removeValue(forKey: mac)
       if let other = other, peers[other]?.mac == mac { peers.removeValue(forKey: other) }
-      confirmedRows = ([mac] + (other.map { [$0] } ?? [])).map { ["mac": $0, "ic": ["code": 0]] }
+      // 解除只让选中的耳机退出，另一副耳机可能继续持有原码。
+      confirmedRows = [["mac": mac, "ic": ["code": 0]]]
     }
     do {
       let synced = try await loadPairing(epoch: epoch, revision: revision)
@@ -614,12 +635,7 @@ struct AccountUser: Codable, Equatable {
           d.aiDeviceID = id.uppercased()
         }
         d.userTag = row["userTag"] as? String ?? d.userTag
-        if let ic = row["ic"] as? [String: Any], let peer = ic["peer"] as? [String: Any],
-          let peerMac = peer["mac"] as? String {
-          nextPeers[mac] = Peer(mac: V3.canonicalMAC(peerMac) ?? peerMac,
-            name: peer["ownerNick"] as? String ?? "好友", online: peer["online"] as? Bool ?? false,
-            mine: peer["mine"] as? Bool ?? false)
-        }
+        nextPeers[mac] = Peer.parse(row)
         if store.key(mac) != nil {
           if store.device(mac) == nil { restored += 1 }
           d.pendingBind = false; d.syncedUserID = owner

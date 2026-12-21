@@ -47,4 +47,14 @@ In-call actions for DP 84–86 are 0 none, 1 toggle noise reduction, 2 toggle re
 
 - `VOICE_HELLO` 的 0x04、0x08 位分别声明通话和会议录音。录音开始事件的标签 0x10 为 1 时保存为会议录音，缺省为通话录音。 / Feature bits 0x04 and 0x08 offer call and meeting recording. REC_START tag 0x10 equal to 1 selects meeting audio. Missing tags default to call audio.
 
+## Intercom
+
+iOS 1.0.3 先确认控制通知 FF02，再订阅数据通知 FF04。两者均已启用后发起握手。恢复连接时保留已启用的订阅。
+
+The iOS 1.0.3 client confirms FF02 notifications before subscribing to FF04. It starts the handshake once both are enabled and reuses active subscriptions on restored connections.
+
+[BLE 对讲上行 C3](../Core/VoiceFrames.swift) 和 [UDP 对讲媒体 0x20](../Core/IntercomProtocol.swift) 按包内声明的帧数与每帧长度解包。最后一帧之后的填充字节不转发。帧被截断时拒绝整包。其他 BLE 语音流仍要求包长严格匹配。
+
+For [BLE uplink C3](../Core/VoiceFrames.swift) and [UDP intercom media 0x20](../Core/IntercomProtocol.swift), parse the declared number of frames using each frame’s length. Ignore padding after the last complete frame. Reject the packet if a frame is truncated. Other BLE audio streams still require an exact length match.
+
 对应代码 / Sources · [DeviceView](../UI/DeviceView.swift) · [FirmwareVersion](../Data/OnlineFirmware.swift) · [VoiceHost](../BLE/VoiceHost.swift) · [JoyInsideSession](../Data/JoyInside.swift)

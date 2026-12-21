@@ -5,6 +5,72 @@ import JL_OTALib
 @testable import SiBoEarbuds
 
 final class FeatureTests: XCTestCase {
+  @MainActor private func pairingCloud(_ request: @escaping Cloud.AccountRequest) -> Cloud {
+    let store = DeviceRepository(demo: false)
+    store.devices = []
+    let credentials = AccountCredentials(read: { "" }, write: { _ in false }, remove: {})
+    let cloud = Cloud(store: store, credentials: credentials, accountRequest: request)
+    cloud.userID = "pairing-test"
+    cloud.tokenValue = "test"
+    return cloud
+  }
+  @MainActor func testLocalPairingRejectsMissingServiceWithoutInjectedRequest() async throws {
+    try XCTSkipUnless(Cloud.base.isEmpty, "仅适用于未配置云服务的本地模式")
+    let credentials = AccountCredentials(read: { "" }, write: { _ in false }, remove: {})
+    let cloud = Cloud(store: DeviceRepository(demo: false), credentials: credentials)
+    do {
+      try await cloud.refreshPairing()
+      XCTFail("本地模式不应发起配对请求")
+    } catch let error as CloudError {
+      XCTAssertEqual(error.message, "本地模式未配置云服务")
+    }
+  }
+  @MainActor func testMaskedFriendSurvivesRefreshAndUnpairsOnlyMyDevice() async throws {
+    let mac = "AA:BB:CC:DD:EE:FF"
+    var removed = false
+    var calls: [String] = []
+    let cloud = pairingCloud { path, method, body, _ in
+      calls.append(method + " " + path)
+      if method == "DELETE" {
+        XCTAssertNil(body)
+        removed = true
+      }
+      let peer: [String: Any] = ["mine":false, "mac":"**:**:**:**:12:34", "ownerNick":"小明", "online":false]
+      var row: [String: Any] = ["mac":"aabbccddeeff"]
+      if !removed { row["ic"] = ["code":42, "peer":peer] as [String: Any] }
+      return ["devices":[row]]
+    }
+    try await cloud.refreshPairing()
+    let peer = try XCTUnwrap(cloud.peers[mac])
+    XCTAssertEqual(peer.name, "小明")
+    XCTAssertFalse(peer.mine)
+    XCTAssertFalse(peer.online)
+    XCTAssertNil(V3.canonicalMAC(peer.mac))
+    let result = try await cloud.changePairing(mac:mac)
+    XCTAssertEqual(result, "已解除配对")
+    XCTAssertNil(cloud.peers[mac])
+    XCTAssertEqual(calls, ["GET /api/v1/devices", "DELETE /api/v1/pairs/AABBCCDDEEFF", "GET /api/v1/devices"])
+  }
+  @MainActor func testPairingRefreshTracksInviteAcceptanceAndOrphanCode() async throws {
+    let mac = "AA:BB:CC:DD:EE:FF"
+    var peer: Any = NSNull()
+    let cloud = pairingCloud { _, _, _, _ in
+      ["devices":[["mac":mac, "ic":["code":42, "peer":peer]]]]
+    }
+    try await cloud.refreshPairing()
+    XCTAssertNil(cloud.peers[mac])
+    peer = ["mine":false, "mac":"**:**:**:**:33:44", "ownerNick":NSNull(), "online":true] as [String:Any]
+    try await cloud.refreshPairing()
+    XCTAssertEqual(cloud.peers[mac]?.name, "好友")
+    XCTAssertEqual(cloud.peers[mac]?.online, true)
+    peer = ["mine":true, "mac":"1122334455aa"] as [String:Any]
+    try await cloud.refreshPairing()
+    XCTAssertEqual(cloud.peers[mac]?.mac, "11:22:33:44:55:AA")
+    XCTAssertEqual(cloud.peers[mac]?.mine, true)
+    peer = NSNull()
+    try await cloud.refreshPairing()
+    XCTAssertNil(cloud.peers[mac])
+  }
   @MainActor func testServerChangeRequiresFreshLoginAndIsolatesDeviceQueue() throws {
     let suite = "server-tests-" + UUID().uuidString
     let prefs = try XCTUnwrap(UserDefaults(suiteName:suite))

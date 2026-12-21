@@ -12,12 +12,15 @@ import SwiftUI
     var id: String { token }
   }
   @State private var invitation: Invitation?
+  @State private var waiting: Invitation?
+  @State private var loading = true
+  @State private var loadError = ""
   @State private var error = ""
   @State private var busy = false
   @State private var progressText = ""
   @State private var status = ""
   @State private var confirm = false
-  @State private var confirmUnpair = false
+  @State private var unpairTarget: String?
   @State private var pendingPeer = ""
   @State private var preview: [String: String] = [:]
   init(app: AppModel, mac: String) {
@@ -28,6 +31,38 @@ import SwiftUI
   }
   var body: some View {
     Screen {
+      if loading {
+        ProgressView("正在加载配对信息…").frame(maxWidth: .infinity)
+      } else if !loadError.isEmpty {
+        Card {
+          HStack {
+            Text(loadError).font(.subheadline)
+            Spacer()
+            Button("重试") { Task { await refresh() } }
+          }
+        }
+      } else {
+        pairingContent
+      }
+    }.refreshable { await refresh() }
+      .task { await refresh() }
+      .task(id: waiting?.id) { if let waiting { await waitForPeer(waiting) } }
+      .navigationTitle("好友对讲").navigationBarTitleDisplayMode(.inline)
+      .overlay(alignment: .bottom) { feedback }
+      .task(id: status) {
+        guard !status.isEmpty else { return }
+        do { try await Task.sleep(nanoseconds: status.count > 20 ? 8_000_000_000 : 4_000_000_000); status = "" } catch {}
+      }
+      .alert("解除配对？", isPresented: Binding(get: { unpairTarget != nil }, set: { if !$0 { unpairTarget = nil } }),
+        presenting: unpairTarget) { target in
+        Button("取消", role: .cancel) {}
+        Button("解除", role: .destructive) { unpair(target) }
+      } message: { target in
+        Text("解除「\(deviceName(target))」与「\(peerName(target))」的配对后，两副耳机将不能互相对讲。")
+      }
+  }
+  private var pairingContent: some View {
+    VStack(alignment: .leading, spacing: 12) {
       ErrorBanner(text: error)
       Card {
         VStack(alignment: .leading, spacing: 14) {
@@ -56,50 +91,16 @@ import SwiftUI
         }
       }
       SectionLabel(text: "当前耳机")
-      Card {
-        VStack(alignment: .leading, spacing: 12) {
-          Text(store.device(mac)?.displayName ?? "智能耳机").fontWeight(.semibold)
-          Text(peerText).font(
-            .system(size: 12)
-          ).foregroundColor(Design.sub)
-          HStack {
-            Button("生成绑定码") { create() }.buttonStyle(OutlineButton()).disabled(busy)
-            Button("解除配对") { confirmUnpair = true }.buttonStyle(OutlineButton()).disabled(cloud.peers[mac] == nil || busy).accessibilityIdentifier("unpair-button")
-          }
-        }
-      }
+      deviceCard(mac)
       SectionLabel(text: "我的其他耳机")
       if store.devices.filter({ $0.mac != mac }).isEmpty {
         Card { Text("没有其他耳机，可以生成绑定码和朋友的耳机配对").font(.system(size: 13)).foregroundColor(Design.sub) }
       } else {
         ForEach(store.devices.filter { $0.mac != mac }) { other in
-          Card(flush: true) {
-            Row(title: other.displayName) {
-              Button("和它配对") { pendingPeer = other.mac }.font(.system(size: 13)).foregroundColor(
-                Design.primary).disabled(busy || cloud.peers[mac]?.mac == other.mac)
-            }
-          }
+          deviceCard(other.mac)
         }
       }
-    }.overlay(alignment: .bottom) {
-        if busy && !progressText.isEmpty {
-          ProgressView(progressText)
-            .padding(16).background(.regularMaterial).cornerRadius(12).padding()
-            .allowsHitTesting(false).accessibilityIdentifier("pairing-progress")
-        } else if !status.isEmpty {
-          Text(status).font(.system(size: 13)).foregroundColor(.white)
-            .padding(14).background(Design.text).cornerRadius(12).padding()
-            .allowsHitTesting(false)
-            .accessibilityIdentifier("pairing-result")
-        }
-      }
-      .task(id: status) {
-        guard !status.isEmpty else { return }
-        do { try await Task.sleep(nanoseconds: status.count > 20 ? 8_000_000_000 : 4_000_000_000); status = "" } catch {}
-      }
-      .navigationTitle("好友对讲").navigationBarTitleDisplayMode(.inline)
-      .task { try? await cloud.refreshPairing() }
-      .alert("确认配对？", isPresented: $confirm) {
+    }.alert("确认配对？", isPresented: $confirm) {
       Button("取消", role: .cancel) {}
       Button("确认") { accept() }
     } message: {
@@ -127,12 +128,7 @@ import SwiftUI
           }.padding(24)
         }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
       }
-      .alert("解除配对？", isPresented: $confirmUnpair) {
-        Button("取消", role: .cancel) {}
-        Button("解除", role: .destructive) { unpair() }
-      } message: {
-        Text("解除后两副耳机不能继续互相对讲。")
-      }.alert(
+      .alert(
         "确认与这副耳机配对？",
         isPresented: Binding(get: { !pendingPeer.isEmpty }, set: { if !$0 { pendingPeer = "" } })
       ) {
@@ -146,10 +142,82 @@ import SwiftUI
         Text("原有配对可能会解除。")
       }
   }
-  var peerText: String {
-    guard let peer = cloud.peers[mac] else { return "未配对" }
-    let name = peer.mine ? store.device(peer.mac)?.displayName ?? "我的耳机" : peer.name + "的耳机"
-    return "已与「\(name)」配对 · \(peer.online ? "在线" : "离线")"
+  @ViewBuilder private var feedback: some View {
+    if busy && !progressText.isEmpty {
+      ProgressView(progressText)
+        .padding(16).background(.regularMaterial).cornerRadius(12).padding()
+        .allowsHitTesting(false).accessibilityIdentifier("pairing-progress")
+    } else if !status.isEmpty {
+      Text(status).font(.system(size: 13)).foregroundColor(.white)
+        .padding(14).background(Design.text).cornerRadius(12).padding()
+        .allowsHitTesting(false).accessibilityIdentifier("pairing-result")
+    }
+  }
+  private func deviceName(_ target: String) -> String {
+    store.device(target)?.displayName ?? "智能耳机"
+  }
+  private func peerName(_ target: String) -> String {
+    guard let peer = cloud.peers[target] else { return "好友" }
+    if peer.mine { return peer.localMAC.flatMap { store.device($0)?.displayName } ?? "另一副耳机" }
+    return peer.name
+  }
+  private func deviceCard(_ target: String) -> some View {
+    let peer = cloud.peers[target]
+    let isCurrent = target == mac
+    let pairedWithCurrent = !isCurrent && cloud.peers[mac]?.localMAC == target
+    return Card {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(deviceName(target)).fontWeight(.semibold)
+        HStack(spacing: 6) {
+          Text(store.snapshot(target).online ? "已连接" : "未连接").foregroundColor(Design.sub)
+          if let peer {
+            Text(pairedWithCurrent ? "已和当前耳机配对" : "已和\(peerName(target))配对").foregroundColor(Design.primary)
+            Text(peer.online ? "对方在线" : "对方离线").foregroundColor(Design.sub)
+          } else {
+            Text("未配对").foregroundColor(Design.sub)
+          }
+        }.font(.system(size: 13))
+        HStack(spacing: 12) {
+          if isCurrent {
+            Button("生成绑定码") { create() }.buttonStyle(OutlineButton())
+          } else if !pairedWithCurrent {
+            Button("和它配对") { pendingPeer = target }.buttonStyle(OutlineButton())
+          }
+          if peer != nil {
+            Button("解除配对", role: .destructive) { unpairTarget = target }
+              .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+              .accessibilityIdentifier(isCurrent ? "unpair-button" : "unpair-other-button")
+          }
+        }.disabled(busy)
+      }
+    }
+  }
+  private func refresh() async {
+    guard !busy else { return }
+    defer { loading = false }
+    do {
+      try await cloud.refreshPairing()
+      loadError = ""
+    } catch {
+      if !Task.isCancelled { loadError = error.userMessage }
+    }
+  }
+  // 分享后即使关闭弹层，仍在配对页等待好友用码，直到配对成功或邀请码过期。
+  private func waitForPeer(_ item: Invitation) async {
+    let before = cloud.peers[mac]?.mac
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions.insert(.withFractionalSeconds)
+    let expiry = formatter.date(from:item.expires) ?? ISO8601DateFormatter().date(from:item.expires)
+    while !Task.isCancelled {
+      do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+      if let expiry, Date() >= expiry { waiting = nil; return }
+      guard !busy, unpairTarget == nil else { continue }
+      do { try await cloud.refreshPairing() } catch { continue }
+      guard !Task.isCancelled, let peer = cloud.peers[mac], peer.mac != before else { continue }
+      invitation = nil; waiting = nil; loadError = ""
+      status = "已和\(peerName(mac))配对"
+      return
+    }
   }
   func step(_ n: Int, _ s: String) -> some View {
     HStack(alignment: .top) {
@@ -177,6 +245,7 @@ import SwiftUI
         "/api/v1/pair-tokens", method: "POST", body: ["mac": mac])
       guard let value = r["token"] as? String else { throw CloudError(message: "未收到绑定码") }
       invitation = .init(token: value, expires: r["expiresAt"] as? String ?? "")
+      waiting = invitation
     }
   }
   func lookup() {
@@ -194,6 +263,7 @@ import SwiftUI
   func accept() {
     perform(progress: "正在配对…") {
       status = try await cloud.changePairing(mac: mac, token: token)
+      waiting = nil
       preview = [:]
       token = ""
     }
@@ -201,11 +271,13 @@ import SwiftUI
   func pair(_ peer: String) {
     perform(progress: "正在配对…") {
       status = try await cloud.changePairing(mac: mac, peer: peer)
+      waiting = nil
     }
   }
-  func unpair() {
+  func unpair(_ target: String) {
     perform(progress: "正在解除配对…") {
-      status = try await cloud.changePairing(mac: mac)
+      status = try await cloud.changePairing(mac: target)
+      if target == mac { waiting = nil }
     }
   }
 }

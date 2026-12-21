@@ -41,7 +41,9 @@ public enum VoiceFrames {
       frames.append(Data(b[offset..<offset + n]))
       offset += n
     }
-    guard offset == b.count else { throw V3Error.malformed("音频帧包含多余数据") }
+    // 对讲上行和 Android Frames.parseMediaPacket 一致，只转发 NF 声明的完整帧。
+    // 固定长度通知的尾部填充不属于音频，其他语音流仍严格校验总长。
+    guard b[0] == 0xC3 || offset == b.count else { throw V3Error.malformed("音频帧包含多余数据") }
     return Packet(
       sid: b[0], sequence: seq, gap: flags & 1 != 0, timestamp: timestamp, frames: frames)
   }

@@ -100,7 +100,7 @@ enum IntercomProtocol {
       frames.append(SequencedAudio(sequence: seq, data: Data(b[at..<at + n])))
       at += n
     }
-    guard at == b.count else { throw V3Error.malformed("中继包尾多余数据") }
+    // 与 Android IcProto 和中继 proto.py 一致，按声明的帧数解包，忽略尾部填充。
     return (b[8], frames)
   }
   static func recordingStart(_ pair: UInt32, id: UInt32, codec: UInt8, frameUs: UInt16, length: UInt8) -> Data {

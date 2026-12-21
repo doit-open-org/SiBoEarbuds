@@ -38,6 +38,52 @@ final class VoiceAndTransferTests: XCTestCase {
     XCTAssertThrowsError(try IntercomProtocol.parseMedia(Data(packet.dropLast())))
     XCTAssertThrowsError(try IntercomProtocol.recordingData(1, id: 2, direction: 0, codec: 1, length: 4, sequence: 0, start: 0, frames: [Data([1])]))
   }
+  func testIntercomPaddingDoesNotHideTruncationOrChangeOtherStreams() throws {
+    let audio = VoiceFrames.Packet(sid: 0xC3, sequence: 65535, gap: false, timestamp: 42, frames: [Data([1,2]), Data([3])])
+    let bytes = try VoiceFrames.encode(audio)
+    XCTAssertEqual(try VoiceFrames.parse(bytes + Data([0,0])), audio)
+    XCTAssertThrowsError(try VoiceFrames.parse(Data(bytes.dropLast())))
+    for sid: UInt8 in [0xC1,0xC7] {
+      XCTAssertThrowsError(try VoiceFrames.parse(Data([sid]) + bytes.dropFirst() + Data([0,0])))
+    }
+    let frames = [SequencedAudio(sequence: 42, data: Data([1,2]))]
+    let packet = try IntercomProtocol.media(1, 7, 4, frames)
+    XCTAssertEqual(try IntercomProtocol.parseMedia(packet + Data([0,0])).1, frames)
+  }
+  func testIntercomAnswerWithoutMediaStillTimesOut() {
+    var call = IntercomCall(); call.offers = [codec]
+    _ = call.receive(callID: 1, signal: .init(kind: 1, sequence: 1, codecs: [codec]), now: 0)
+    _ = call.ringResult(callID: 1, ok: true, now: 0)
+    _ = call.answer(now: 1)
+    _ = call.poll(now: 5.99)
+    XCTAssertEqual(call.state, 4)
+    let end = call.poll(now: 6)
+    XCTAssertTrue(end.contains { if case .ended(9) = $0 { return true }; return false })
+    XCTAssertEqual(call.state, 0)
+  }
+  @MainActor func testOnlyStandaloneIntercomActionsSkipReadback() {
+    for action: UInt8 in [1,2,3] {
+      XCTAssertEqual(DeviceLink.intercomAction(V3.dpEnum(99, action)), action)
+    }
+    XCTAssertNil(DeviceLink.intercomAction(V3.dpEnum(99, 0)))
+    XCTAssertNil(DeviceLink.intercomAction(V3.dpBool(99, true)))
+    XCTAssertNil(DeviceLink.intercomAction(V3.dpEnum(94, 1)))
+    XCTAssertNil(DeviceLink.intercomAction(V3.dpBool(83, true) + V3.dpEnum(99, 2)))
+  }
+  @MainActor func testIntercomStatsDistinguishZeroFromMissingFrames() {
+    let link = FakeVoiceLink()
+    let host = VoiceHost(link: link, relayFactory: { FakeRelay() })
+    host.start(net: true, hosting: true)
+    defer { host.stop() }
+    let stat = link.notificationHandlers[V3.Command.mediaStat.rawValue]
+    let stream = V3.tlv(1, Data([0xC3]))
+    stat?(stream + V3.tlv(2, V3.u32(0)) + V3.tlv(3, V3.u32(0)) + V3.tlv(4, V3.u32(0)))
+    XCTAssertEqual(host.snapshot.streams[0xC3], "0 帧 · 丢失 0 · 丢弃 0")
+    stat?(stream + V3.tlv(2, V3.u16(0)))
+    XCTAssertEqual(host.snapshot.streams[0xC3], "— 帧 · 丢失 — · 丢弃 —")
+    stat?(stream + V3.tlv(2, V3.u32(100)) + V3.tlv(4, V3.u32(3)))
+    XCTAssertEqual(host.snapshot.streams[0xC3], "100 帧 · 丢失 — · 丢弃 3")
+  }
   func testOutgoingCallRetriesAndMediaTimeout() {
     var call = IntercomCall(); call.offers = [codec]
     let first = call.dial(now: 0, callID: 42)
@@ -145,6 +191,81 @@ final class VoiceAndTransferTests: XCTestCase {
     host.stop()
     XCTAssertNil(link.mediaSink)
   }
+  @MainActor func testIntercomIncomingAnswerNeedsMatchingAudioFromCaller() async throws {
+    try await checkIntercomAnswer(codecID: 1, params: "013E8000C8", frameSize: 40)
+    try await checkIntercomAnswer(codecID: 4, params: "04FA00004B", frameSize: 60)
+  }
+  @MainActor private func checkIntercomAnswer(codecID: UInt8, params: String, frameSize: Int) async throws {
+    let codec = codecID == 1 ? self.codec : IntercomCodec(id: 4, bitrate: 64000, frameDms: 75)
+    let hello = V3.tlv(1, Data([2])) + V3.tlv(7, codec.bytes + Data([2,80])) + V3.tlv(8, V3.u32(1))
+    let a = FakeVoiceLink(), b = FakeVoiceLink(), out = FakeRelay(), incoming = FakeRelay()
+    a.hello = hello + V3.tlv(2, Data([1,2,3,4,5,6]))
+    b.hello = hello + V3.tlv(2, Data([1,2,3,4,5,7]))
+    let writtenA = expectation(description: "主叫收到耳机下行数据")
+    let writtenB = expectation(description: "被叫收到耳机下行数据")
+    var audioA = Data(), audioB = Data()
+    a.onWrite = { audioA = $0; writtenA.fulfill() }
+    b.onWrite = { audioB = $0; writtenB.fulfill() }
+    let caller = VoiceHost(link: a, relayFactory: { out })
+    let callee = VoiceHost(link: b, relayFactory: { incoming })
+    caller.start(net: true, hosting: true); callee.start(net: true, hosting: true)
+    defer { caller.stop(); callee.stop() }
+    for _ in 0..<30 { await Task.yield() }
+    let ack = Data([0,1,0,0,0,0,0,0])
+    for relay in [out, incoming] { relay.onMessage?(IntercomProtocol.header(1,.registered) + ack) }
+    a.notificationHandlers[0x42]?(V3.tlv(1,Data([0x20])))
+    out.onMessage?(IntercomProtocol.header(1,.alive) + ack)
+    let invite = try XCTUnwrap(out.sent.last)
+    let call = try IntercomProtocol.parseHeader(invite).call
+    incoming.onMessage?(invite)
+    for _ in 0..<30 { await Task.yield() }
+    XCTAssertEqual(callee.snapshot.call, 3)
+    out.onMessage?(try XCTUnwrap(incoming.sent.last))
+    XCTAssertEqual(caller.snapshot.call, 2)
+    b.notificationHandlers[0x42]?(V3.tlv(1,Data([0x21])))
+    out.onMessage?(try XCTUnwrap(incoming.sent.last))
+    XCTAssertEqual(caller.snapshot.call, 5)
+    XCTAssertEqual(callee.snapshot.call, 4)
+    let frames = [Data(repeating: 7, count: frameSize), Data(repeating: 8, count: frameSize)]
+    let up = try VoiceFrames.encode(.init(sid: 0xC3, sequence: 65535, gap: false, timestamp: nil, frames: frames))
+    XCTAssertEqual(a.mediaSink?(up + Data([0,0])), true)
+    let media = try XCTUnwrap(out.sent.last(where: { $0[4] == 0x20 }))
+    let parsed = try IntercomProtocol.parseMedia(media)
+    XCTAssertEqual(parsed.1.map(\.sequence), [65535,0])
+    XCTAssertEqual(parsed.1.map(\.data), frames)
+    // 其他通话、错码、截断和空包不能触发接通。
+    incoming.onMessage?(try IntercomProtocol.media(1, call &+ 1, codecID, parsed.1))
+    incoming.onMessage?(try IntercomProtocol.media(1, call, codecID == 1 ? 4 : 1, parsed.1))
+    incoming.onMessage?(Data(media.dropLast()))
+    incoming.onMessage?(IntercomProtocol.header(1,.media,call) + Data([codecID,0]))
+    XCTAssertEqual(callee.snapshot.call, 4)
+    incoming.onMessage?(media + Data([0,0]))
+    for _ in 0..<30 { await Task.yield() }
+    XCTAssertEqual(callee.snapshot.call, 5)
+    // 对照 Android Frames.buildIcCtrl，只有每次随机生成的呼叫编号需要替换。
+    let id = String(format: "%04X", call)
+    let active = "0100010502000100040002\(id)030005\(params)"
+    XCTAssertEqual(a.requests.filter { $0.0 == .intercomControl }.map { $0.1.hex },
+      ["0100010102000100040002\(id)", "0100010202000100040002\(id)", active])
+    XCTAssertEqual(b.requests.filter { $0.0 == .intercomControl }.map { $0.1.hex },
+      ["0100010302000100040002\(id)030005\(params)", "0100010402000100040002\(id)030005\(params)", active])
+    XCTAssertEqual(b.mediaSink?(up), true)
+    out.onMessage?(try XCTUnwrap(incoming.sent.last(where: { $0[4] == 0x20 })))
+    await fulfillment(of: [writtenA, writtenB], timeout: 2)
+    for bytes in [audioA,audioB] {
+      let down = try VoiceFrames.parse(bytes)
+      XCTAssertEqual(down.sid, 0xC4)
+      XCTAssertEqual(down.sequence, 65535)
+      XCTAssertEqual(down.frames, frames)
+    }
+    b.notificationHandlers[0x42]?(V3.tlv(1,Data([0x23])))
+    out.onMessage?(try XCTUnwrap(incoming.sent.last))
+    for host in [caller,callee] {
+      XCTAssertEqual(host.snapshot.call, 0)
+      XCTAssertEqual(host.snapshot.rx, 2)
+      XCTAssertEqual(host.snapshot.tx, 2)
+    }
+  }
   @MainActor func testIntercomRelayAudioRecordingWrapAndOwnerPreemption() throws {
     let data = V3.tlv(1, Data([7])) + V3.tlv(2, Data([1,2,3,4,5,6]))
       + V3.tlv(7, codec.bytes + Data([2, 80])) + V3.tlv(8, V3.u32(1))
@@ -246,15 +367,18 @@ final class VoiceAndTransferTests: XCTestCase {
   var mediaSink: ((Data) -> Bool)?
   var requests: [(V3.Command, Data)] = []
   var routeEventDuringHello = false
+  var hello: Data?
+  var onWrite: ((Data) -> Void)?
   func request(_ cmd: V3.Command, _ body: Data, timeout: TimeInterval) async throws -> Data {
     requests.append((cmd, body))
     if cmd == .voiceHello {
+      if let hello { return hello }
       if routeEventDuringHello { notificationHandlers[0x42]?(V3.tlv(1, Data([3])) + V3.tlv(11, Data([2]))) }
       return V3.tlv(1, Data([7])) + V3.tlv(2, Data([1,2,3,4,5,6])) + V3.tlv(8, V3.u32(1)) + V3.tlv(0x12, Data([1]))
     }
     return Data()
   }
-  func writeData(_ data: Data) async throws {}
+  func writeData(_ data: Data) async throws { onWrite?(data) }
 }
 @MainActor private final class FakeFileLink: FileTransferLink {
   var capability: UInt32 = 3

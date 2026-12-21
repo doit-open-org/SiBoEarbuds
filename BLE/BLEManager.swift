@@ -470,7 +470,12 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
   private var chars: [String: CBCharacteristic] = [:]
   private var discovering = false
   private var handshakeStarted = false
-  private var subscribed: Set<String> = []
+  #if DEBUG
+  private var reportedMTU: UInt16 = 0
+  private var intercomID: UInt16?
+  private var dataNotifications = 0
+  private var intercomNotifications = 0
+  #endif
   private var rx = V3Reassembler()
   private var sequence: UInt8 = 0
   private var packetID: UInt8 = 0
@@ -569,11 +574,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
       return
     }
     manager.store.updateSnapshot(mac) { $0.status = "订阅通知" }
-    // 系统恢复的链路可能仍保持订阅，重复 setNotifyValue 不一定有回调。
-    for characteristic in [rx,drx] {
-      if characteristic.isNotifying { subscribedTo(characteristic) }
-      else { peripheral.setNotifyValue(true,for:characteristic) }
-    }
+    subscribeNext()
   }
   func peripheral(
     _ peripheral: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?
@@ -583,20 +584,37 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
       manager.cancel(self, error: error ?? V3Error.invalidState("通知订阅失败"))
       return
     }
-    subscribedTo(c)
+    subscribeNext()
   }
-  private func subscribedTo(_ c: CBCharacteristic) {
-    guard !handshakeStarted, chars[V3.controlRX] != nil, chars[V3.dataRX] != nil else { return }
-    if c.uuid == CBUUID(string: V3.controlRX) { subscribed.insert(V3.controlRX) }
-    if c.uuid == CBUUID(string: V3.dataRX) { subscribed.insert(V3.dataRX) }
-    if subscribed.contains(V3.controlRX) && subscribed.contains(V3.dataRX) {
-      handshakeStarted = true
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.handshake() }
+  private func subscribeNext() {
+    guard !handshakeStarted else { return }
+    // 与 Android 一致，先确认 FF02 再订阅 FF04。系统恢复时跳过仍有效的订阅。
+    for key in [V3.controlRX, V3.dataRX] {
+      guard let characteristic = chars[key] else { return }
+      if !characteristic.isNotifying {
+        peripheral.setNotifyValue(true, for: characteristic)
+        return
+      }
     }
+    handshakeStarted = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.handshake() }
   }
   func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?)
   {
-    guard !closed, error == nil, let data = c.value else { return }
+    guard !closed else { return }
+    #if DEBUG
+    if let id = intercomID, c.uuid == CBUUID(string: V3.dataRX) {
+      dataNotifications += 1
+      let sid = error == nil ? c.value?.first : nil
+      if sid == 0xC3 { intercomNotifications += 1 }
+      if dataNotifications == 1 || (sid == 0xC3 && intercomNotifications == 1) {
+        let code = (error as NSError?)?.code ?? 0
+        let stream = sid.map { String(format: "%02X", $0) } ?? "nil"
+        Self.statusLog.debug("INTERCOM id=\(id) FF04 sid=\(stream, privacy: .public) bytes=\(c.value?.count ?? 0) error=\(code)")
+      }
+    }
+    #endif
+    guard error == nil, let data = c.value else { return }
     if c.uuid == CBUUID(string: V3.controlRX) {
       handle(data)
     } else if c.uuid == CBUUID(string: V3.dataRX) {
@@ -634,6 +652,19 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
   func request(_ cmd: V3.Command, _ body: Data = Data(), timeout: TimeInterval = 7) async throws -> Data {
     guard !closed else { throw V3Error.disconnected }
     try Task.checkCancellation()
+    #if DEBUG
+    if cmd == .intercomControl, let fields = try? V3.fields(body), let state = fields[1]?.first,
+       let id = fields[4].flatMap({ V3.read16($0) }) {
+      if (state == 4 || state == 5) && intercomID != id {
+        intercomID = id; dataNotifications = 0; intercomNotifications = 0
+        let enabled = chars[V3.dataRX]?.isNotifying == true
+        Self.statusLog.debug("INTERCOM id=\(id) FF04 notify=\(enabled) mtu=\(self.reportedMTU) limit=\(self.dataLimit) sink=\(self.mediaSink != nil) fw=\(self.liveFirmware, privacy: .public)")
+      } else if state == 0, intercomID == id {
+        Self.statusLog.debug("INTERCOM id=\(id) FF04 total=\(self.dataNotifications) C3=\(self.intercomNotifications)")
+        intercomID = nil
+      }
+    }
+    #endif
     return try await withCheckedThrowingContinuation { continuation in
       requests.append(
         Request(cmd: cmd.rawValue, body: body, notification: false, timeout: timeout,
@@ -762,6 +793,9 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
   private func traceStatus(_ data: Data, source: String) {
     guard let values = try? V3.parseDP(data) else { return }
     #if DEBUG
+    if let state = values[70]?.number, state != manager.store.snapshot(mac).values[70]?.number {
+      Self.statusLog.debug("INTERCOM \(source, privacy: .public) DP70=\(state)")
+    }
     if values[73] != nil || values[74] != nil || values[96] != nil ||
       (manager.phoneCallActive && (values[67] != nil || values[68] != nil)) {
       let fields = DeviceStatusSync.callDPs.compactMap { id in
@@ -844,6 +878,10 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         }
         version = ver
         capability = value(2).flatMap { V3.read32($0) } ?? 0
+        #if DEBUG
+        // CAPABILITY.MTU_CUR 是耳机看到的 MTU，和 iOS 本地写入上限分开记录。
+        reportedMTU = value(4).flatMap { V3.read16($0) } ?? 0
+        #endif
         if let data = value(5), let size = V3.read16(data), size >= 3 {
           rx.maxSize = min(1024, Int(size))
         }
@@ -950,9 +988,21 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
     guard !closed, ready else { return }
     Task { try? await refresh() }
   }
+  static func intercomAction(_ payload: Data) -> UInt8? {
+    guard let action = payload.last, (1...3).contains(action), payload == V3.dpEnum(99, action) else { return nil }
+    return action
+  }
   func setDP(_ payload: Data) async throws {
+    let action = Self.intercomAction(payload)
+    #if DEBUG
+    if let action {
+      Self.statusLog.debug("INTERCOM DP_SET DP99=\(action)")
+    }
+    #endif
     do { _ = try await request(.dpSet,payload) }
     catch { try? await refresh(); throw error }
+    // DP99 是一次性动作，状态由 DP70 上报。与 Android 一致，避免在 IC_CTRL 前插入全量查询。
+    if action != nil { return }
     try await refresh()
   }
   func unbind() async throws { _ = try await request(.unbind) }

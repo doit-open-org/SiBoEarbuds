@@ -60,7 +60,7 @@ import SwiftUI
       .task(id:needsPairing) {
         guard needsPairing, !store.isDemo else { return }
         while !Task.isCancelled {
-          do { try await Task.sleep(nanoseconds:10_000_000_000) } catch { return }
+          do { try await Task.sleep(nanoseconds:5_000_000_000) } catch { return }
           try? await app.cloud.syncIntercomCode()
         }
       }
@@ -164,7 +164,8 @@ import SwiftUI
         })).disabled(disabled)
       }
     }
-    entry("好友配对",.pairing(mac)).disabled(!on)
+    entry("好友配对",.pairing(mac), subtitle: needsPairing ? "还没有配对，去和好友配成一对" : "更换或解除配对")
+      .disabled(!on)
   }
   @ViewBuilder private var chat: some View {
     let lines = voice.snapshots[mac]?.subtitles ?? []
@@ -227,9 +228,9 @@ import SwiftUI
   private func switchRow(_ id: UInt8,_ title: String) -> some View {
     Card { Toggle(title,isOn:Binding(get:{state.flag(id) == true},set:{send(V3.dpBool(id,$0))})).disabled(disabled) }
   }
-  private func entry(_ title: String,_ route: AppRoute) -> some View {
+  private func entry(_ title: String,_ route: AppRoute, subtitle: String? = nil) -> some View {
     NavigationLink(value:route) {
-      Card(flush:true) { Row(title:title) { Image(systemName:"chevron.right").foregroundColor(Design.muted) } }
+      Card(flush:true) { Row(title:title, subtitle:subtitle) { Image(systemName:"chevron.right").foregroundColor(Design.muted) } }
     }.buttonStyle(.plain)
   }
 }

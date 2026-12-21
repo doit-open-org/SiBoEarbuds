@@ -53,6 +53,7 @@ struct VoiceSnapshot {
   var onCallRecordingChanged: (() -> Void)?
   #if DEBUG
   private static let recordingLog = Logger(subsystem: "org.example.SiBoEarbuds", category: "EarbudStatus")
+  private var lastOtherUplink: UInt8?
   #endif
   private var recorder: LocalCallRecorder?
   private var ic: IntercomSession?
@@ -152,15 +153,33 @@ struct VoiceSnapshot {
     }
     if snapshot.features & 12 != 0, recorder == nil { recorder = makeRecorder?() }
     if snapshot.features & 2 != 0, ic == nil {
-      let session = IntercomSession(info: info, pair: pairID, relay: relayFactory())
+      let relay = relayFactory()
+      let session = IntercomSession(info: info, pair: pairID, relay: relay)
+      #if DEBUG
+      (relay as? UDPRelay)?.onError = { [weak session] error in
+        session?.trace("UDP_ERROR \(error)", once: "udp")
+      }
+      #endif
       session.control = { [weak self] state, reason, codec, callID, done in
         guard let self = self, !self.closed else { done(false); return }
+        #if DEBUG
+        if state == 4 || state == 5 {
+          let other = self.lastOtherUplink.map { String(format: "%02X", $0) } ?? "none"
+          self.ic?.trace("AUDIO owner=\(self.snapshot.owner) route=\(self.snapshot.route) priorUplink=\(other) mediaMax=\(info.mediaLimit) link=\(self.snapshot.link)", once: "audio")
+        }
+        #endif
         var body = V3.tlv(1, Data([UInt8(state)])) + V3.tlv(2, Data([reason])) + V3.tlv(4, V3.u16(callID))
         if let codec = codec { body += V3.tlv(3, codec.bytes) }
         Task { [weak self] in
           guard let self = self, !self.closed else { done(false); return }
-          do { _ = try await self.link.request(.intercomControl, body, timeout: 7); done(true) }
-          catch { done(false) }
+          do {
+            _ = try await self.link.request(.intercomControl, body, timeout: 7)
+            self.ic?.trace("IC_CTRL target=\(state) ok", id: callID)
+            done(true)
+          } catch {
+            self.ic?.trace("IC_CTRL target=\(state) failed=\(error.userMessage)", id: callID)
+            done(false)
+          }
         }
       }
       session.downlink = { [weak self] frames in
@@ -288,11 +307,32 @@ struct VoiceSnapshot {
   }
   private func stats(_ body: Data) {
     guard let f = try? V3.fields(body), let sid = f[1]?.first else { return }
-    snapshot.streams[sid] = "\(f[2].flatMap { V3.read32($0) } ?? 0) 帧 · 丢失 \(f[3].flatMap { V3.read32($0) } ?? 0) · 丢弃 \(f[4].flatMap { V3.read32($0) } ?? 0)"
+    // 统计字段缺失或长度不符时不能当作耳机明确上报了零帧。
+    func count(_ tag: UInt8) -> String {
+      guard let value = f[tag], value.count == 4, let n = V3.read32(value) else { return "—" }
+      return String(n)
+    }
+    snapshot.streams[sid] = "\(count(2)) 帧 · 丢失 \(count(3)) · 丢弃 \(count(4))"
+    if sid == 0xC3 || sid == 0xC4 {
+      ic?.trace("MEDIA_STAT sid=\(String(format: "%02X",sid)) \(snapshot.streams[sid] ?? "")")
+    }
     changed()
   }
   private func media(_ data: Data) {
-    guard active, wantFeatures != 0, let packet = try? VoiceFrames.parse(data) else { return }
+    guard active, wantFeatures != 0 else { return }
+    guard let packet = try? VoiceFrames.parse(data) else {
+      if data.first == 0xC3 { ic?.trace("IC_UP malformed bytes=\(data.count)", once: "badUp") }
+      return
+    }
+    #if DEBUG
+    // AI 和录音也经 FF04 上行，只记录这条连接上最近收到的其他语音流类型。
+    if packet.sid == 0xC1 || packet.sid == 0xC7 { lastOtherUplink = packet.sid }
+    if packet.sid == 0xC3, let ic {
+      ic.trace("IC_UP frames=\(packet.frames.count) bytes=\(data.count)", once: ic.state == 5 ? "up" : "earlyUp")
+      let size = packet.frames.reduce(packet.timestamp == nil ? 5 : 9) { $0 + 1 + $1.count }
+      if size < data.count { ic.trace("IC_UP padding=\(data.count - size)", once: "padding") }
+    }
+    #endif
     if packet.sid == 0xC1 { for frame in packet.frames { ai?.sendAudio(frame) } }
     else if packet.sid == 0xC7 { recorder?.media(packet) }
     else { ic?.media(packet) }
@@ -311,7 +351,17 @@ struct VoiceSnapshot {
           switch try self.down.take(now: ProcessInfo.processInfo.systemUptime, room: min(self.link.dataLimit, self.info?.mediaLimit ?? 244)) {
           case .packet(let data):
             self.writing = true
-            try await self.link.writeData(data)
+            if data.first == 0xC4 {
+              // 对讲和 AI 共用下行队列，单个对讲包写入失败不应结束 AI 会话。
+              do {
+                try await self.link.writeData(data)
+                self.ic?.trace("IC_DOWN bytes=\(data.count)", once: "down")
+              } catch {
+                self.ic?.trace("IC_DOWN failed=\(error.userMessage)", once: "downError")
+              }
+            } else {
+              try await self.link.writeData(data)
+            }
             guard gen == self.pumpGeneration else { return }
             self.writing = false
             if self.down.pendingAI == 0 { self.resolveDrain() }
